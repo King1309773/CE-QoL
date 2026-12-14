@@ -1,0 +1,165 @@
+package dev.rlcraftceaddons.ceqol.client.tools;
+
+import com.google.gson.*;
+import dev.rlcraftceaddons.ceqol.config.ConfigFileStore;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import java.util.regex.Pattern;
+import net.minecraftforge.common.config.Configuration;
+import org.apache.logging.log4j.LogManager;
+
+/** One validated snapshot is published after a successful save. Screens edit a private copy. */
+public final class ToolSettings {
+    private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+    private static final Pattern PART = Pattern.compile("[a-z0-9_./-]+");
+    private static File file;
+    static volatile ToolSettings live = new ToolSettings();
+    final MobOptions mobs = new MobOptions();
+    enum Action { PLAN, PREVIEW, AUTO, CAMERA, POINT }
+    final EnumSet<Action> actions = EnumSet.noneOf(Action.class);
+    int attempts = 16;
+
+    public static int autoLimit() { return live.actions.contains(Action.AUTO) ? live.attempts : 0; }
+    boolean containers, skipOpened = true, anvil, mute, muteAnvil, muteAegis;
+    int range = 64, opacity = 30, color = 0xffe48a;
+    final Set<String> blocks = new LinkedHashSet<>(Collections.singleton("minecraft:chest"));
+    final Set<String> sounds = new LinkedHashSet<>();
+    final EnumSet<SoundPreset> presets = EnumSet.noneOf(SoundPreset.class);
+
+    public static void load(File directory) {
+        file = new File(directory, "ceqol-tools.cfg");
+        try {
+            live = file.isFile() ? read(ConfigFileStore.read(file)) : new ToolSettings();
+        } catch (IOException | RuntimeException ex) {
+            LogManager.getLogger("CE QoL").warn("Cannot read client tools. Keeping original file.", ex);
+        }
+    }
+
+    static ToolSettings read(Configuration c) {
+        ToolSettings t = new ToolSettings();
+        t.containers = c.get("containers", "enabled", false).getBoolean();
+        t.skipOpened = c.get("containers", "skipOpened", true).getBoolean();
+        t.range = c.getInt("range", "containers", 64, 1, 256, "");
+        t.opacity = c.getInt("opacity", "containers", 30, 0, 100, "");
+        t.color = c.getInt("color", "containers", 0xffe48a, 0, 0xffffff, "");
+        t.anvil = c.get("anvil", "showCost", false).getBoolean();
+        t.mobs.read(c);
+        for (Action a : Action.values()) if (c.get("actions",a.name(),false).getBoolean()) t.actions.add(a);
+        t.attempts = c.getInt("attempts","actions",16,1,64,"");
+        t.mute = c.get("sounds", "enabled", false).getBoolean();
+        t.muteAnvil = c.get("sounds", "anvil", false).getBoolean();
+        t.muteAegis = c.get("sounds", "aegis", false).getBoolean();
+        for (String name : c.get("sounds", "presets", new String[0]).getStringList()) {
+            try { t.presets.add(SoundPreset.valueOf(name)); }
+            catch (IllegalArgumentException unknown) { /* Ignore entries from a different version. */ }
+        }
+        t.setList(true, String.join(",", c.get("containers", "blocks", new String[]{"minecraft:chest"}).getStringList()));
+        t.setList(false, String.join(",", c.get("sounds", "rules", new String[0]).getStringList()));
+        return t;
+    }
+
+    ToolSettings copy() {
+        ToolSettings t = new ToolSettings();
+        t.containers = containers; t.skipOpened = skipOpened; t.range = range;
+        t.opacity = opacity; t.color = color; t.anvil = anvil;
+        t.mute = mute; t.muteAnvil = muteAnvil; t.muteAegis = muteAegis;
+        t.blocks.clear(); t.blocks.addAll(blocks); t.sounds.addAll(sounds);
+        t.presets.addAll(presets);
+        t.mobs.copyFrom(mobs);
+        t.actions.addAll(actions);
+        t.attempts = attempts;
+        return t;
+    }
+
+    void setList(boolean container, String value) {
+        parseIds(container ? blocks : sounds, container, value);
+    }
+
+    static void parseIds(Set<String> dest, boolean container, String value) {
+        Set<String> parsed = new LinkedHashSet<>();
+        for (String rule : value.trim().toLowerCase(Locale.ROOT).split("[,，\\s]+")) {
+            if (rule.isEmpty()) continue;
+            if (container && rule.indexOf(':') < 0) rule = "minecraft:" + rule;
+            if (!(ID.matcher(rule).matches() || !container && PART.matcher(rule).matches()))
+                throw new IllegalArgumentException(rule);
+            parsed.add(rule);
+        }
+        dest.clear();
+        dest.addAll(parsed);
+    }
+
+    boolean muted(String full, String path) {
+        if (!mute) return false;
+        if (muteAnvil && full.equals("minecraft:block.anvil.use") || muteAegis && path.contains("aegis")) return true;
+        if (sounds.contains(full)) return true;
+        if (!presets.isEmpty() && presets.contains(SoundPreset.forId(full))) return true;
+        for (String part : sounds) if (part.indexOf(':') < 0 && path.contains(part)) return true;
+        return false;
+    }
+
+    private boolean same(ToolSettings other) {
+        return actions.equals(other.actions) && attempts == other.attempts
+                && mobs.same(other.mobs) && containers == other.containers && skipOpened == other.skipOpened && range == other.range
+                && opacity == other.opacity && color == other.color && blocks.equals(other.blocks)
+                && anvil == other.anvil && mute == other.mute && muteAegis == other.muteAegis
+                && muteAnvil == other.muteAnvil && sounds.equals(other.sounds) && presets.equals(other.presets);
+    }
+
+    void save() throws IOException {
+        if (containers && blocks.isEmpty()) throw new IllegalArgumentException("blocks");
+        ConfigFileStore.write(file, c -> {
+            mobs.write(c);
+            for (Action a : Action.values()) c.get("actions",a.name(),false).set(actions.contains(a));
+            c.get("actions","attempts",16).set(attempts);
+            c.get("containers", "enabled", false).set(containers);
+            c.get("containers", "skipOpened", true).set(skipOpened);
+            c.get("containers", "range", 64).set(range);
+            c.get("containers", "opacity", 30).set(opacity);
+            c.get("containers", "color", 0xffe48a).set(color);
+            c.get("containers", "blocks", new String[0]).set(blocks.toArray(new String[0]));
+            c.get("anvil", "showCost", false).set(anvil);
+            c.get("sounds", "enabled", false).set(mute);
+            c.get("sounds", "anvil", false).set(muteAnvil);
+            c.get("sounds", "aegis", false).set(muteAegis);
+            c.get("sounds", "presets", new String[0]).set(presets.stream().map(Enum::name).toArray(String[]::new));
+            c.get("sounds", "rules", new String[0]).set(sounds.toArray(new String[0]));
+        }, c -> same(read(c)));
+        live = copy();
+    }
+
+    // Reads only the fields on the current tab. Never edits the other mod's files.
+    ToolSettings imported(int tab) throws IOException {
+        File source = new File(file.getParentFile(), tab == 0 ? "bluesclient.json" : "debrisclient.json");
+        try (Reader reader = Files.newBufferedReader(source.toPath(), StandardCharsets.UTF_8)) {
+            return imported(tab, new JsonParser().parse(reader).getAsJsonObject());
+        }
+    }
+
+    ToolSettings imported(int tab, JsonObject root) {
+        ToolSettings t = copy();
+        if (tab == 0) {
+            JsonObject g = root.getAsJsonObject("功能开关");
+            t.containers = g.get("容器高亮").getAsBoolean();
+            t.range = g.get("容器高亮距离").getAsInt();
+            t.opacity = g.get("容器高亮透明度").getAsInt();
+            t.skipOpened = g.get("容器高亮取消已打开").getAsBoolean();
+            if (t.range < 1 || t.range > 256 || t.opacity < 0 || t.opacity > 100)
+                throw new IllegalArgumentException("range");
+        } else if (tab == 1) {
+            t.anvil = root.getAsJsonObject("值").get("铁砧等级显示").getAsBoolean();
+            return t;
+        } else {
+            JsonObject g = root.getAsJsonObject("禁用");
+            t.muteAnvil = g.get("铁砧静音").getAsBoolean();
+            t.muteAegis = g.get("宙斯盾静音").getAsBoolean();
+        }
+        JsonArray array = root.getAsJsonObject("列表").getAsJsonArray(tab == 0 ? "高亮容器列表" : "静音音效列表");
+        List<String> values = new ArrayList<>();
+        for (JsonElement entry : array) values.add(entry.getAsString());
+        t.setList(tab == 0, String.join(",", values));
+        if (tab == 2) t.mute = t.muteAnvil || t.muteAegis || !t.sounds.isEmpty() || (mute && !presets.isEmpty());
+        return t;
+    }
+}

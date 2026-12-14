@@ -2,6 +2,7 @@ package dev.rlcraftceaddons.reforgingquality;
 
 import com.tmtravlr.qualitytools.reforging.GuiReforgingStation;
 import com.tmtravlr.qualitytools.reforging.TileEntityReforgingStation;
+import dev.rlcraftceaddons.ceqol.config.Feature;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +13,8 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.GuiContainerEvent;
+import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 public final class QualityPanel implements net.minecraft.client.resources.IResourceManagerReloadListener {
@@ -19,10 +22,14 @@ public final class QualityPanel implements net.minecraft.client.resources.IResou
     @Override public void onResourceManagerReload(net.minecraft.client.resources.IResourceManager manager) {textCache.clear();}
     @SubscribeEvent public void open(GuiOpenEvent event) {
         textCache.clear();
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!Feature.QUALITY_PANEL.enabled() && !(mc.isSingleplayer()
+                && (Feature.QUALITY_PREVIEW.enabled() || Feature.QUALITY_TARGET_NOTICE.enabled()
+                        || Feature.QUALITY_TARGET_PROTECTION.enabled()))) return;
         if(event.getGui()!=null && event.getGui().getClass()==GuiReforgingStation.class) {
             GuiReforgingStation original=(GuiReforgingStation)event.getGui();
             if(original.inventorySlots.getSlot(0).inventory instanceof TileEntityReforgingStation) {
-                event.setGui(new QualityStationScreen(Minecraft.getMinecraft().player.inventory,
+                event.setGui(new QualityStationScreen(mc.player.inventory,
                         (TileEntityReforgingStation)original.inventorySlots.getSlot(0).inventory,
                         original.inventorySlots));
             }
@@ -42,9 +49,16 @@ public final class QualityPanel implements net.minecraft.client.resources.IResou
             return wrapped;
         });
     }
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public void drawStationOverlay(GuiScreenEvent.DrawScreenEvent.Post event) {
+        if (event.getGui() instanceof QualityStationScreen) {
+            // HEI draws its ingredient grid in Post when the station has no background event.
+            ((QualityStationScreen)event.getGui()).drawStationOverlay(event.getMouseX(),event.getMouseY());
+        }
+    }
     @SubscribeEvent public void foreground(GuiContainerEvent.DrawForeground event) {
         GuiContainer gui = event.getGuiContainer();
-        if (!(gui instanceof QualityStationScreen)) return;
+        if (!Feature.QUALITY_PANEL.enabled() || !(gui instanceof QualityStationScreen)) return;
         PanelLayout p = layout(gui);
         FontRenderer font = Minecraft.getMinecraft().fontRenderer;
         Minecraft mc=Minecraft.getMinecraft();

@@ -30,19 +30,28 @@ public final class PresetJson {
     }
     public static byte[] encode(JsonObject doc){return JSON.toJson(doc).getBytes(StandardCharsets.UTF_8);}
     public static JsonObject decode(byte[] bytes,PresetSchema schema)throws IOException {
-        if(bytes.length>MAX_BYTES)throw new IOException("Preset file is too large");
-        try(JsonReader reader=new JsonReader(new InputStreamReader(new ByteArrayInputStream(bytes),StandardCharsets.UTF_8))) {
-            reader.setLenient(false);JsonElement doc=read(reader,0);
+        return validate(decodeObject(bytes),schema);
+    }
+    static JsonObject decodeObject(byte[] bytes)throws IOException {
+        return decodeObject(bytes, 4);
+    }
+    static JsonObject decodeObject(byte[] bytes, int maxDepth)throws IOException {
+        return decodeObject(bytes, maxDepth, MAX_BYTES);
+    }
+    static JsonObject decodeObject(byte[] bytes, int maxDepth, int maxBytes)throws IOException {
+        if(bytes.length>maxBytes)throw new IOException("Settings file is too large");
+        try(JsonReader reader=new JsonReader(new InputStreamReader(new ByteArrayInputStream(bytes),StandardCharsets.UTF_8.newDecoder()))) {
+            reader.setLenient(false);JsonElement doc=read(reader,0,maxDepth);
             if(reader.peek()!=JsonToken.END_DOCUMENT || !doc.isJsonObject())throw new IOException("Trailing or invalid JSON");
-            return validate(doc.getAsJsonObject(),schema);
+            return doc.getAsJsonObject();
         }catch(RuntimeException e){throw new IOException("Invalid JSON preset",e);}
     }
-    private static JsonElement read(JsonReader reader,int depth)throws IOException {
-        if(depth>4)throw new IOException("Preset nesting is too deep");
+    private static JsonElement read(JsonReader reader,int depth,int maxDepth)throws IOException {
+        if(depth>maxDepth)throw new IOException("Preset nesting is too deep");
         switch(reader.peek()) {
             case BEGIN_OBJECT:
                 JsonObject object=new JsonObject();Set<String> keys=new HashSet<>();reader.beginObject();
-                while(reader.hasNext()){String name=reader.nextName();if(!keys.add(name))throw new IOException("Duplicate JSON key");object.add(name,read(reader,depth+1));}
+                while(reader.hasNext()){String name=reader.nextName();if(!keys.add(name))throw new IOException("Duplicate JSON key");object.add(name,read(reader,depth+1,maxDepth));}
                 reader.endObject();return object;
             case STRING:return new JsonPrimitive(reader.nextString());
             case NUMBER:return new JsonPrimitive(new java.math.BigDecimal(reader.nextString()));

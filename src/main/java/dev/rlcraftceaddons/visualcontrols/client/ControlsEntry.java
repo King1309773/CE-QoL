@@ -1,6 +1,6 @@
 package dev.rlcraftceaddons.visualcontrols.client;
 
-import net.minecraft.client.gui.GuiButton;
+import dev.rlcraftceaddons.ceqol.client.ConfigButton;
 import net.minecraft.client.gui.GuiControls;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
@@ -13,7 +13,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 /** Works on Controlling's GuiControls subclass without replacing it. */
 @SideOnly(Side.CLIENT)
 public final class ControlsEntry {
-    public static final class EntryButton extends GuiButton {
+    public static final class EntryButton extends ConfigButton {
         EntryButton() { super(77912, 4, 1, 96, 14, I18n.format("visualcontrols.entry")); }
     }
     @SubscribeEvent(priority = EventPriority.LOWEST)

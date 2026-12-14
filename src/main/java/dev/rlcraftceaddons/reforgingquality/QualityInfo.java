@@ -2,6 +2,7 @@ package dev.rlcraftceaddons.reforgingquality;
 
 import com.tmtravlr.qualitytools.ClientEventHandler;
 import com.tmtravlr.qualitytools.QualityToolsHelper;
+import com.tmtravlr.qualitytools.config.QualityEntry;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -16,9 +17,21 @@ import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 public final class QualityInfo {
     public final String name;
     public final List<String> lines;
-    private QualityInfo(String name, List<String> lines) { this.name=name; this.lines=lines; }
+    final double probability;
+    final QualityEntry source;
+
+    private QualityInfo(String name, List<String> lines, double probability, QualityEntry source) {
+        this.name = name;
+        this.lines = lines;
+        this.probability = probability;
+        this.source = source;
+    }
 
     public static QualityInfo read(ItemStack stack) {
+        return read(stack, Double.NaN, null);
+    }
+
+    static QualityInfo read(ItemStack stack, double probability, QualityEntry source) {
         List<String> lines = new ArrayList<>();
         String name;
         if (stack.isEmpty()) {
@@ -40,6 +53,6 @@ public final class QualityInfo {
             }
         }
         if (lines.isEmpty()) lines.add(name);
-        return new QualityInfo(name, lines);
+        return new QualityInfo(name, lines, probability, source);
     }
 }

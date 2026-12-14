@@ -1,0 +1,157 @@
+import groovy.json.JsonSlurper
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.util.zip.ZipFile
+
+def assetRoot = file('src/main/resources/assets')
+def localePath = ~/^assets\/([^\/]+)\/lang\/(en_us|zh_cn)\.lang$/
+def formatToken = ~/%(?:(\d+)\$)?([-#+ 0,(<]*)(?:\d+)?(?:\.\d+)?([tT][a-zA-Z]|[a-zA-Z%])/
+
+def parseLocale = { List<String> lines, String source, boolean strict ->
+    Map<String, String> entries = [:]
+    if (!strict && lines.contains('#PARSE_ESCAPES')) {
+        Properties properties = new Properties()
+        properties.load(new StringReader(lines.join('\n')))
+        properties.each { key, value -> entries[key.toString()] = value.toString() }
+        return entries
+    }
+    lines.eachWithIndex { String line, int i ->
+        if (!line.trim().isEmpty() && !line.startsWith('#')) {
+            int separator = line.indexOf('=')
+            if (separator <= 0) {
+                if (strict) throw new GradleException("${source}:${i + 1}: expected key=value")
+            } else {
+                String key = line.substring(0, separator)
+                if (strict && (key.contains('\uFEFF') || entries.containsKey(key))) {
+                    throw new GradleException("${source}:${i + 1}: invalid or duplicate key ${key}")
+                }
+                entries[key] = line.substring(separator + 1)
+            }
+        }
+    }
+    entries
+}
+
+def signature = { String value ->
+    List<String> tokens = []
+    int nextIndex = 1
+    int lastIndex = 0
+    def matches = formatToken.matcher(value)
+    while (matches.find()) {
+        String conversion = matches.group(3)
+        if (conversion == '%' || conversion == 'n') {
+            tokens.add(conversion)
+        } else {
+            if (!matches.group(2).contains('<')) {
+                lastIndex = matches.group(1) == null ? nextIndex++ : matches.group(1).toInteger()
+            }
+            tokens.add("${lastIndex}:${conversion.toLowerCase(Locale.ROOT)}".toString())
+        }
+    }
+    tokens.sort()
+}
+
+task checkTranslations {
+    group = 'verification'
+    description = 'Checks bundled translation keys and format arguments; optionally compares a local modpack.'
+    inputs.dir(assetRoot)
+    doLast {
+        Map<String, Map<String, String>> bundledChinese = [:]
+        Map<String, Map<String, String>> bundledEnglish = [:]
+        fileTree(assetRoot).matching { include '*/lang/en_us.lang', '*/lang/zh_cn.lang' }.each { File lang ->
+            def domain = lang.parentFile.parentFile.name
+            def destination = lang.name == 'zh_cn.lang' ? bundledChinese : bundledEnglish
+            destination[domain] = parseLocale(Files.readAllLines(lang.toPath(), StandardCharsets.UTF_8), lang.path, true)
+        }
+
+        Map<String, Map<String, String>> english = [:]
+        Map<String, Map<String, String>> chinese = [:]
+        def readLocale = { String path, List<String> lines ->
+            def match = localePath.matcher(path.toLowerCase(Locale.ROOT))
+            if (!match.matches()) return
+            Map target = match.group(2) == 'en_us' ? english : chinese
+            String domain = match.group(1)
+            if (!target.containsKey(domain)) target[domain] = [:]
+            target[domain].putAll(parseLocale(lines, path, false))
+        }
+        def readPack = { File root ->
+            if (root.isDirectory()) {
+                fileTree(root).matching { include 'assets/*/lang/*.lang' }.each { File lang ->
+                    String path = root.toPath().relativize(lang.toPath()).toString().replace('\\', '/')
+                    if (localePath.matcher(path.toLowerCase(Locale.ROOT)).matches()) {
+                        readLocale(path, lang.readLines('UTF-8'))
+                    }
+                }
+            } else {
+                new ZipFile(root).withCloseable { zip ->
+                    zip.entries().each { entry ->
+                        if (localePath.matcher(entry.name.toLowerCase(Locale.ROOT)).matches()) {
+                            readLocale(entry.name, zip.getInputStream(entry).withCloseable { it.readLines('UTF-8') })
+                        }
+                    }
+                }
+            }
+        }
+
+        def packPath = project.findProperty('translationPackRoot')
+        if (packPath) {
+            File pack = file(packPath)
+            File options = new File(pack, 'options.txt')
+            if (!options.isFile()) throw new GradleException("No options.txt in ${pack}")
+            fileTree(new File(pack, 'mods')).matching { include '**/*.jar' }.sort().each { readPack(it) }
+            // Preserve mod English as the format reference, before reading any user override.
+            Map<String, Map<String, String>> upstream = english.collectEntries { key, entries -> [(key): new LinkedHashMap(entries)] }
+            String selected = options.readLines('UTF-8').find { it.startsWith('resourcePacks:') }
+            if (selected != null) {
+                new JsonSlurper().parseText(selected.substring('resourcePacks:'.length())).each { name ->
+                    File selectedPack = new File(new File(pack, 'resourcepacks'), name.toString())
+                    if (selectedPack.exists()) readPack(selectedPack)
+                    else logger.warn("Translation check: selected resource pack is absent: ${name}")
+                }
+            }
+            File loose = new File(pack, 'resources')
+            if (loose.isDirectory()) {
+                fileTree(loose).matching { include '*/lang/*.lang' }.each { File lang ->
+                    String path = 'assets/' + loose.toPath().relativize(lang.toPath()).toString().replace('\\', '/')
+                    if (localePath.matcher(path.toLowerCase(Locale.ROOT)).matches()) {
+                        readLocale(path, lang.readLines('UTF-8'))
+                    }
+                }
+            }
+            english = upstream
+        }
+
+        Map<String, Map<String, String>> chineseByKey = [:]
+        chinese.each { domain, entries ->
+            entries.each { key, value ->
+                if (!chineseByKey.containsKey(key)) chineseByKey[key] = [:]
+                chineseByKey[key][domain] = value
+            }
+        }
+
+        List<String> errors = []
+        Map<String, String> bundledOwner = [:]
+        bundledChinese.each { domain, entries ->
+            entries.each { key, value ->
+                String prior = bundledOwner.put(key, domain)
+                if (prior != null) errors.add("${domain}:${key}: also bundled by ${prior}")
+
+                String reference = bundledEnglish[domain]?.get(key) ?: english[domain]?.get(key)
+                if (reference != null && signature(reference) != signature(value)) {
+                    errors.add("${domain}:${key}: format arguments differ from English")
+                }
+
+                // A user resource pack can intentionally override strings within the same domain.
+                chineseByKey[key]?.each { otherDomain, external ->
+                    if (otherDomain != domain && external != value) {
+                        errors.add("${domain}:${key}: conflicts with ${otherDomain} in the selected modpack")
+                    }
+                }
+            }
+        }
+        if (!errors.isEmpty()) throw new GradleException('Translation checks failed:\n' + errors.sort().join('\n'))
+        logger.lifecycle("Checked ${bundledOwner.size()} bundled Chinese keys${packPath ? ' against the selected modpack' : ''}.")
+    }
+}
+
+check.dependsOn(checkTranslations)

@@ -1,9 +1,20 @@
 # 合并来源
 
+## v1.5.0 图书管理员和汉化资源
+
+- 内置 JER 0.9.2.60 的 `jeresources.util.FakeMerchant` 保持原有 IMerchant 行为，增加 RLCraft Luckified 1.1.0 的可选买家查询接口。模拟交易返回空买家，沿用 Luckified 自身的无买家处理。
+- 补译包使用 VintageFix 0.7.0 的可选 `ICachedResourcePack` 接口。两个接口的编译签名在 `src/optionalApi/java`，成品不包含这些签名类。
+
+## 1.4.52 实用工具
+
+- 容器描边及确认打开的行为参考 [BluesClient](https://github.com/blue0666/BluesClient/tree/master/src/main/java/com/blue/bluesclient/feat/blockesp)，本地核对版本 0.0.17。
+- 铁砧费用显示与音效规则参考 DebrisClient 的 [GuiRepairMixin](https://github.com/De6ris/DebrisClient1.12/blob/master/src/main/java/com/github/debris/debrisclient/mixins/vanilla/client/gui/GuiRepairMixin.java) 及 [CullingUtil](https://github.com/De6ris/DebrisClient1.12/blob/master/src/main/java/com/github/debris/debrisclient/util/CullingUtil.java)，本地核对版本 1.1.10。
+- CE QoL 用 Forge 客户端事件实现这三项功能，不打包两个原模组或 MaLiLib。上游署名与许可随包放在 `META-INF/licenses/client-tools/NOTICE.txt`。
+
 ## 1.4.4：附带 Just Enough Resources
 
 - 原作者为 way2muchnoise。使用 [CurseForge 正式版 1.12.2-0.9.2.60](https://www.curseforge.com/minecraft/mc-mods/just-enough-resources-jer/files/2728585)，对应上游 [`1ca8376`](https://github.com/way2muchnoise/JustEnoughResources/tree/1ca8376)。
-- 合并包保留上游的原始类、资源、Forge 模组身份、JEI 插件和访问转换器。JER 作为独立组件与 CE QoL 同包安装。上游许可原文随包提供，位于 `META-INF/licenses/jer/LICENSE.md`。
+- 合并包保留 JER 的资源、Forge 模组身份、JEI 插件和访问转换器。JER 作为独立组件与 CE QoL 同包安装。1.4.34 的内置 JER 字体适配复用 Minecraft 客户端字体，继续提供普通和小号两种文字模式。文字方向跟随客户端语言。上游许可原文随包提供，位于 `META-INF/licenses/jer/LICENSE.md`。
 
 ## 1.2.0：本地增强
 

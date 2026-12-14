@@ -1,4 +1,6 @@
 package smoke;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.io.*;
 import java.util.*;
 import javax.imageio.ImageIO;
@@ -20,13 +22,18 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import dev.rlcraftceaddons.ceqol.CEQoL;
 import dev.rlcraftceaddons.ceqol.client.*;
+import dev.rlcraftceaddons.ceqol.config.ConfigFileStore;
+import dev.rlcraftceaddons.ceqol.config.Feature;
+import dev.rlcraftceaddons.ceqol.config.FeatureConfig;
 import dev.rlcraftceaddons.ceqol.presets.*;
 import dev.rlcraftceaddons.sdtemperaturehud.client.HudSettings;
 import dev.rlcraftceaddons.sdtemperaturehud.client.TemperatureHudRenderer;
+import dev.rlcraftceaddons.sdtemperaturehud.client.config.ThemeColorField;
 import dev.rlcraftceaddons.sdtemperaturehud.client.layout.*;
 import dev.rlcraftceaddons.sdtemperaturehud.config.HudConfig;
 import dev.rlcraftceaddons.sdtemperaturehud.temperature.*;
 import com.northwestwind.forgeautofish.AutoFishSettings;
+import org.lwjgl.input.Keyboard;
 @Mod(modid="ceqolsmoke", name="Isolated CE QoL Integration Smoke", version="test", clientSideOnly=true, dependencies="required-after:simpledifficulty;required-after:refinedstorage;after:ceqol")
 public final class TooltipSmoke {
   private boolean opened;
@@ -169,16 +176,22 @@ public final class TooltipSmoke {
   }
   public static final class GuiDrive {
     private static byte[] presetOptions;
+    private static JsonObject expectedPresetUndo, afterManualColors;
+    private static final String PRESET_COLOR="#115599", BEFORE_PRESET_COLOR="#335577";
+    private static final String MANUAL_CHANGED_COLOR="#224466", MANUAL_UNCHANGED_COLOR="#446688";
     private static boolean active;
     private static int stage,frames;
     private static final int TEMP_BUTTON=1;
     static void start() { try { Class.forName("dev.rlcraftceaddons.thirstpreview.ThirstPreviewConfig").getField("showDetailsWithShift").setBoolean(null,false); } catch(Exception error){throw new RuntimeException(error);} active=true; stage=1;frames=0; Minecraft mc=Minecraft.getMinecraft(); mc.displayGuiScreen(new GuiControls(new GuiMainMenu(),mc.gameSettings)); }
-    @SuppressWarnings("unchecked") private static List<GuiButton> buttons(GuiScreen screen) throws Exception {
+    @SuppressWarnings("unchecked") static List<GuiButton> buttons(GuiScreen screen) throws Exception {
       java.lang.reflect.Field field=net.minecraftforge.fml.relauncher.ReflectionHelper.findField(GuiScreen.class,"buttonList","field_146292_n");
       field.setAccessible(true); return (List<GuiButton>)field.get(screen);
     }
-    private static void capture(String name) throws Exception {
-      Minecraft mc=Minecraft.getMinecraft();if(mc.currentScreen!=null)mc.currentScreen.drawScreen(0,0,0);org.lwjgl.opengl.GL11.glFinish();
+    static void capture(String name) throws Exception {
+      capture(name, 0, 0);
+    }
+    static void capture(String name, int x, int y) throws Exception {
+      Minecraft mc=Minecraft.getMinecraft();if(mc.currentScreen!=null)mc.currentScreen.drawScreen(x,y,0);org.lwjgl.opengl.GL11.glFinish();
       File out=new File(System.getProperty("smoke.captures"),name+".png");
       ImageIO.write(ScreenShotHelper.createScreenshot(mc.displayWidth,mc.displayHeight,mc.getFramebuffer()),"png",out);
       System.out.println("SMOKE_GUI_CAPTURE "+name+" class="+mc.currentScreen.getClass().getName()+" worldNull="+(mc.world==null));
@@ -218,6 +231,7 @@ public final class TooltipSmoke {
             System.out.println("SMOKE_SEARCH_PERFORMANCE_PASS repeatedFilters=10 conflictCalls=0");
           }finally{indexField.set(screen,oldIndex);java.lang.reflect.Method refresh=screen.getClass().getDeclaredMethod("refresh");refresh.setAccessible(true);refresh.invoke(screen);}
           for(String name:new String[]{"index","editor"}) {java.lang.reflect.Field field=screen.getClass().getDeclaredField(name);field.setAccessible(true);if(field.get(screen)==null)throw new AssertionError("Visual editor not initialized: "+name);}
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) assertStyledButtons(screen);
           capture("visual-controls-editor");
           net.minecraftforge.fml.client.IModGuiFactory factory=(net.minecraftforge.fml.client.IModGuiFactory)Class.forName("dev.rlcraftceaddons.ceqol.client.CEQoLGuiFactory").getConstructor().newInstance();
           factory.initialize(mc);if(!factory.hasConfigGui())throw new AssertionError("No ceqol config GUI");
@@ -227,11 +241,46 @@ public final class TooltipSmoke {
         } else if(stage==3) {
           capture("ceqol-config-center");List<GuiButton> list=buttons(screen);GuiButton temp=null;
           for(GuiButton button:list)if(button.id==TEMP_BUTTON)temp=button;
-          if(temp==null)throw new AssertionError("Temperature entry button missing");action(screen,temp,list);
+          if(temp==null)throw new AssertionError("Temperature entry button missing");
+          if (Boolean.getBoolean("smoke.expectConfigHome")) {
+            checkConfigHome(mc, screen);
+            if (Boolean.getBoolean("smoke.expectSettingsOnboarding")) {
+              checkSettingsOnboarding(mc, screen);
+              if (Boolean.getBoolean("smoke.settingsOnboardingOnly")) {
+                active = false;
+                mc.shutdown();
+                return;
+              }
+            }
+            if (Boolean.getBoolean("smoke.expectPersonalBackup")) PersonalBackupSmoke.check(mc, screen);
+            if (Boolean.getBoolean("smoke.expectSettingsSearch")) checkSettingsSearch(mc, screen);
+            if (Boolean.getBoolean("smoke.expectFeatureSwitches")) checkFeatureSwitches(mc, screen);
+            HudChecks.input(screen, "keyTyped", "func_73869_a", new Class[]{char.class, int.class},
+              '\0', org.lwjgl.input.Keyboard.KEY_TAB);
+            HudChecks.input(screen, "keyTyped", "func_73869_a", new Class[]{char.class, int.class},
+              '\r', org.lwjgl.input.Keyboard.KEY_RETURN);
+          } else {
+            action(screen, temp, list);
+          }
           if(!mc.currentScreen.getClass().getName().equals("dev.rlcraftceaddons.sdtemperaturehud.client.config.GuiHudConfig"))throw new AssertionError("Temperature entry did not open GuiHudConfig: "+mc.currentScreen.getClass().getName());
           System.out.println("SMOKE_CONFIG_CENTER_PASS temperatureButton="+temp.id);stage=4;
         } else if(stage==4) {
-          capture("temperature-config");System.out.println("SMOKE_TEMPERATURE_CONFIG_PASS worldNull="+(mc.world==null));
+          capture("temperature-config");
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) {
+            assertStyledButtons(screen);
+            click(screen, 302);
+            assertStyledButtons(mc.currentScreen);
+            click(mc.currentScreen, 2);
+            if (mc.currentScreen != screen) throw new AssertionError("Map settings did not return to temperature settings");
+            click(screen, 101);
+            assertStyledButtons(screen);
+            capture("temperature-appearance");
+            checkStyledSlider(mc, screen);
+            click(screen, 100);
+            if (Boolean.getBoolean("smoke.expectNextSettings")) checkShortTemperature(mc, screen);
+            System.out.println("SMOKE_CONFIG_WIDGETS_PASS slider=true disabledTab=true mapNavigation=true");
+          }
+          System.out.println("SMOKE_TEMPERATURE_CONFIG_PASS worldNull="+(mc.world==null));
           mc.displayGuiScreen((GuiScreen)Class.forName("dev.rlcraftceaddons.ceqol.client.CEQoLConfigScreen").getConstructor(GuiScreen.class).newInstance(new GuiMainMenu()));stage=5;
         } else if(stage==5) {
           List<GuiButton> list=buttons(screen);GuiButton thirst=null;
@@ -241,6 +290,12 @@ public final class TooltipSmoke {
           System.out.println("SMOKE_THIRST_ENTRY_PASS id=3");stage=6;
         } else if(stage==6) {
           capture("thirst-toggle-panel");
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) {
+            assertStyledButtons(screen);
+            GuiButton toggle = buttons(screen).stream().filter(button -> button.id == 2).findFirst().get();
+            toggle.drawButton(mc, toggle.x + 1, toggle.y + 1, 0);
+            if (!toggle.isMouseOver()) throw new AssertionError("Settings control lost hover feedback");
+          }
           Class<?> config=Class.forName("dev.rlcraftceaddons.thirstpreview.ThirstPreviewConfig");
           File file=new File(mc.gameDir,"config/thirstpreview.cfg");
           byte[] original=java.nio.file.Files.readAllBytes(file.toPath());
@@ -305,15 +360,52 @@ public final class TooltipSmoke {
           java.lang.reflect.Field searchField=screen.getClass().getDeclaredField("search");searchField.setAccessible(true);GuiTextField search=(GuiTextField)searchField.get(screen);
           if(search==null || !I18n.format("key.categories.forgeautofish").equals(search.getText()) || visible.size()!=1 || visible.get(0)!=binding)throw new AssertionError("AutoFish category filter mismatch");
           capture("autofish-key-binding");System.out.println("SMOKE_AUTOFISH_VISIBLE_PASS index="+index+" scroll="+scroll+" totalFiltered="+visible.size()+" search="+(search==null?"<compact>":search.getText()));
+          if (Boolean.getBoolean("smoke.expectNewControls")) KeyChangeSmoke.check(mc, screen);
+          if (Boolean.getBoolean("smoke.expectKeyProfiles")) KeyProfileSmoke.check(mc, screen);
           mc.displayGuiScreen((GuiScreen)Class.forName("dev.rlcraftceaddons.ceqol.client.AutoFishConfigScreen").getConstructor(GuiScreen.class).newInstance(new GuiMainMenu()));stage=9;
         } else if(stage==9) {
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) assertStyledButtons(screen);
           capture("fishing-settings");
+          for (int[] offset : new int[][]{{5, 13, 32}, {6, 14, 33}}) {
+            String start = button(screen, offset[2]).displayString;
+            click(screen, offset[0]);
+            if (start.equals(button(screen, offset[2]).displayString)) throw new AssertionError("Offset did not increase");
+            click(screen, offset[1]);
+            if (!start.equals(button(screen, offset[2]).displayString)) throw new AssertionError("Offset did not reset");
+          }
           Class<?> options=Class.forName("com.northwestwind.forgeautofish.AutoFishSettings");
           boolean initial=options.getField("showStatus").getBoolean(null);
-          click(screen,1);click(screen,4);click(screen,0);
+          click(screen,1);click(screen,4);
+          boolean expectReelLimit=Boolean.getBoolean("smoke.expectFishingReelLimit");
+          if(expectReelLimit) {
+            if(options.getField("confirmedReelLimit").getInt(null)!=0)throw new AssertionError("Fishing limit default is not off");
+            click(screen,11);click(screen,11);
+            if(options.getField("confirmedReelLimit").getInt(null)!=0)throw new AssertionError("Fishing limit changed before save");
+          }
+          click(screen,0);
           if(options.getField("showStatus").getBoolean(null)==initial || options.getField("durabilityReserve").getInt(null)!=11)throw new AssertionError("Fishing save failed");
           File cfg=new File(mc.gameDir,"config/ceqol.cfg");String content=new String(java.nio.file.Files.readAllBytes(cfg.toPath()),java.nio.charset.StandardCharsets.UTF_8);
           if(!content.contains("I:durabilityReserve=11"))throw new AssertionError("Fishing config not persisted");
+          if(expectReelLimit) {
+            if(options.getField("confirmedReelLimit").getInt(null)!=2 || !content.contains("I:confirmedReelLimit=2"))
+              throw new AssertionError("Fishing reel limit did not persist");
+            Class<?> handlerType=Class.forName("com.northwestwind.forgeautofish.handler.AutoFishHandler");
+            Object handler=handlerType.newInstance();
+            FishingStatusHud hud=FishingStatusHud.class.getConstructor(handlerType).newInstance(handler);
+            java.lang.reflect.Method measure=FishingStatusHud.class.getDeclaredMethod("measureLive",String.class,int.class,double.class);
+            measure.setAccessible(true);
+            FishingStatusHud.Line initialLine=(FishingStatusHud.Line)measure.invoke(hud,"waiting_bite",512,1.0);
+            if(!initialLine.text.contains("0/2") || initialLine!=measure.invoke(hud,"waiting_bite",512,1.0))
+              throw new AssertionError("Fishing progress was missing or failed to reuse its measurement");
+            Object stats=HudChecks.field(handler,"stats");
+            java.lang.reflect.Method record=stats.getClass().getDeclaredMethod("recordReel");record.setAccessible(true);record.invoke(stats);
+            FishingStatusHud.Line finishedLine=(FishingStatusHud.Line)measure.invoke(hud,"waiting_bite",512,1.0);
+            if(!finishedLine.text.contains("1/2") || finishedLine==initialLine)
+              throw new AssertionError("Fishing progress retained a stale count");
+            FishingStatusHud.Line stoppedLine=(FishingStatusHud.Line)measure.invoke(hud,"reel_limit",512,1.0);
+            if(stoppedLine.text.contains("1/2"))throw new AssertionError("Stop notice reused the current limit");
+            System.out.println("SMOKE_FISHING_REEL_LIMIT_PASS staged=true persisted=true progress=true cache=true");
+          }
           System.out.println("SMOKE_FISHING_CONFIG_PASS reserve=11 stagedSave=true");
           mc.displayGuiScreen(new FishingPresentation());stage=10;
         } else if(stage==10) {
@@ -322,52 +414,960 @@ public final class TooltipSmoke {
         } else if(stage==11) {
           click(screen,7);if(!mc.currentScreen.getClass().getName().endsWith("PresetConfigScreen"))throw new AssertionError("Preset entry did not open");stage=12;
         } else if(stage==12) {
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) assertStyledButtons(screen);
           capture("presets-empty");presetOptions=java.nio.file.Files.readAllBytes(new File(mc.gameDir,"options.txt").toPath());
+          HudConfig.layout.version=1;
+          HudConfig.theme.useCustomColors=true;
+          HudConfig.theme.severeCold=PRESET_COLOR;
+          net.minecraftforge.common.config.ConfigManager.sync("ceqol",net.minecraftforge.common.config.Config.Type.INSTANCE);
           java.lang.reflect.Field field=screen.getClass().getDeclaredField("name");field.setAccessible(true);((GuiTextField)field.get(screen)).setText("测试布局");click(screen,4);
           java.nio.file.Path file=new File(mc.gameDir,"config/ceqol/presets/测试布局.json").toPath();
           if(!java.nio.file.Files.exists(file) || mc.currentScreen!=screen)throw new AssertionError("Preset save failed");
           Class<?> temp=Class.forName("dev.rlcraftceaddons.sdtemperaturehud.config.HudConfig");temp.getField("scale").setDouble(null,1.6);temp.getField("backgroundAlpha").setInt(null,99);
-          Object layout=temp.getField("layout").get(null);layout.getClass().getField("version").setInt(layout,1);layout.getClass().getField("compactX").setDouble(layout,0.15);
+          HudConfig.layout.compactX=0.15;
+          HudConfig.theme.severeCold=BEFORE_PRESET_COLOR;
           net.minecraftforge.common.config.ConfigManager.sync("ceqol",net.minecraftforge.common.config.Config.Type.INSTANCE);
           Class<?> thirst=Class.forName("dev.rlcraftceaddons.thirstpreview.ThirstPreviewConfig");thirst.getField("showTooltip").setBoolean(null,false);thirst.getMethod("save").invoke(null);
           Class.forName("dev.rlcraftceaddons.ceqol.config.AutoFishConfig").getMethod("apply",boolean.class,boolean.class,int.class,int.class,int.class).invoke(null,true,true,37,64,84);
-          click(screen,5);if(!(mc.currentScreen instanceof GuiYesNo))throw new AssertionError("Apply was not confirmed");stage=13;
+          expectedPresetUndo=new PresetSchema().capture("all",false);
+          click(screen,5);requirePresetPreview(mc.currentScreen);
+          GuiScreen preview=mc.currentScreen;
+          verifyPresetPreviewRows(preview);
+          verifyPresetPreviewPages(preview);
+          click(mc.currentScreen,1);
+          assertPresetState(expectedPresetUndo,"Cancel preset changes preview");
+          click(screen,5);requirePresetPreview(mc.currentScreen);stage=13;
         } else if(stage==13) {
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) assertStyledButtons(screen);
           capture("presets-apply-confirmation");click(screen,0);screen=mc.currentScreen;
-          if(Math.abs(tempScale()-1.25)>0.0001 || thirstTooltip()!=true || fishingReserve()!=11)throw new AssertionError("Preset values not restored");
+          if(Math.abs(tempScale()-1.25)>0.0001 || HudConfig.backgroundAlpha!=173 || !thirstTooltip()
+                  || fishingReserve()!=11 || !PRESET_COLOR.equals(HudConfig.theme.severeCold))
+            throw new AssertionError("Preset values not applied");
           net.minecraftforge.common.config.ConfigManager.sync("ceqol",net.minecraftforge.common.config.Config.Type.INSTANCE);
           if(!readCfg("sdtemperaturehud.cfg").contains("D:Scale=1.25"))throw new AssertionError("Forge cache overwrote applied preset");
-          capture("presets-selected");click(screen,9);if(!(mc.currentScreen instanceof GuiYesNo))throw new AssertionError("Undo not confirmed");stage=14;
+          capture("presets-selected");
+          System.out.println("SMOKE_PRESET_DIFF_PASS localized=true changedOnly=true paging=true cancel=true confirmed=true");
+          JsonObject expectedManualColors=new PresetSchema().capture("all",false);
+          replacePresetColors(expectedManualColors);
+          replacePresetColors(expectedPresetUndo);
+          click(screen,0);GuiScreen center=mc.currentScreen;
+          click(center,TEMP_BUTTON);editPresetColors(mc.currentScreen);
+          if(mc.currentScreen!=center)throw new AssertionError("Temperature settings did not save");
+          assertPresetState(expectedManualColors,"Manual color save");
+          afterManualColors=expectedManualColors;
+          click(center,7);click(mc.currentScreen,9);
+          if(!(mc.currentScreen instanceof GuiYesNo))throw new AssertionError("Undo not confirmed");
+          stage=14;
         } else if(stage==14) {
-          click(screen,0);screen=mc.currentScreen;
-          if(Math.abs(tempScale()-1.6)>0.0001 || thirstTooltip() || fishingReserve()!=37)throw new AssertionError("Undo did not restore prior values");
+          capture("presets-field-undo-confirmation");
+          click(screen,1);
+          assertPresetState(afterManualColors,"Cancel ordinary preset undo");
+          click(mc.currentScreen,9);GuiScreen undoPrompt=mc.currentScreen;
+          if(!(undoPrompt instanceof GuiYesNo))throw new AssertionError("Undo confirmation did not reopen");
+          click(undoPrompt,0);screen=mc.currentScreen;
+          assertManualPresetColors();
+          assertPresetState(expectedPresetUndo,"Ordinary preset undo");
+          int fields=changedPresetFields(afterManualColors,expectedPresetUndo);
+          verifyPresetUndoPrompt(undoPrompt,fields);
           net.minecraftforge.common.config.ConfigManager.sync("ceqol",net.minecraftforge.common.config.Config.Type.INSTANCE);
-          if(!readCfg("sdtemperaturehud.cfg").contains("D:Scale=1.6"))throw new AssertionError("Forge cache overwrote undo");
+          assertPresetState(expectedPresetUndo,"Forge sync after ordinary preset undo");
+          click(screen,9);GuiScreen redoPrompt=mc.currentScreen;
+          verifyPresetUndoPrompt(redoPrompt,fields);
+          capture("presets-field-redo-confirmation");
+          click(redoPrompt,0);screen=mc.currentScreen;
+          assertPresetState(afterManualColors,"Ordinary preset redo");
+          click(screen,9);click(mc.currentScreen,0);screen=mc.currentScreen;
+          assertPresetState(expectedPresetUndo,"Second ordinary preset undo");
+          System.out.println("SMOKE_PRESET_FIELD_UNDO_PASS fields="+fields
+                  +" manualChangedColor=true manualUntouchedColor=true disk=true sync=true cancel=true redo=true");
           java.lang.reflect.Field scope=screen.getClass().getDeclaredField("scope");scope.setAccessible(true);scope.setInt(screen,2);screen.setWorldAndResolution(mc,screen.width,screen.height);
-          click(screen,8);click(mc.currentScreen,1);screen=mc.currentScreen;
+          click(screen,8);requirePresetPreview(mc.currentScreen);click(mc.currentScreen,1);screen=mc.currentScreen;
           if(thirstTooltip())throw new AssertionError("Cancelled reset changed live settings");
-          click(screen,8);click(mc.currentScreen,0);screen=mc.currentScreen;
+          click(screen,8);requirePresetPreview(mc.currentScreen);click(mc.currentScreen,0);screen=mc.currentScreen;
           if(!thirstTooltip() || fishingReserve()!=37 || Math.abs(tempScale()-1.6)>0.0001)throw new AssertionError("Scoped defaults affected another module");
+          if (Boolean.getBoolean("smoke.expectNextSettings")) click(screen,100);
           click(screen,6);
           java.nio.file.Path exported=new File(mc.gameDir,"config/ceqol/exports/测试布局.json").toPath();
           if(!java.nio.file.Files.exists(exported))throw new AssertionError("Export missing");
           java.nio.file.Path imports=new File(mc.gameDir,"config/ceqol/imports").toPath();java.nio.file.Files.createDirectories(imports);
           java.nio.file.Files.copy(exported,imports.resolve("朋友分享.json"),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-          click(screen,7);click(screen,5);if(!(mc.currentScreen instanceof GuiYesNo))throw new AssertionError("Import overwrite not confirmed");stage=15;
+          click(screen,7);
+          if (Boolean.getBoolean("smoke.expectNextSettings")) click(screen,100);
+          click(screen,5);if(!(mc.currentScreen instanceof GuiYesNo))throw new AssertionError("Import overwrite not confirmed");stage=15;
         } else if(stage==15) {
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) assertStyledButtons(screen);
           capture("presets-import-overwrite");click(screen,0);screen=mc.currentScreen;
           if(!thirstTooltip() || fishingReserve()!=37 || Math.abs(tempScale()-1.6)>0.0001)throw new AssertionError("Import applied values without approval");
+          click(screen,5);requirePresetPreview(mc.currentScreen);
+          click(mc.currentScreen,1);screen=mc.currentScreen;
+          if(!thirstTooltip() || fishingReserve()!=37 || Math.abs(tempScale()-1.6)>0.0001)throw new AssertionError("Cancelled imported preset changed values");
           if(!Arrays.equals(presetOptions,java.nio.file.Files.readAllBytes(new File(mc.gameDir,"options.txt").toPath())))throw new AssertionError("Presets changed key options");
           capture("presets-imported");
+          if (Boolean.getBoolean("smoke.expectNextSettings")) checkPresetLibrary(mc, screen);
+          if (Boolean.getBoolean("smoke.expectPresetHistory")) checkPresetHistory(mc, screen);
           System.out.println("SMOKE_PRESETS_PASS save=true apply=true cacheSurvivesSync=true undo=true scopedDefaults=true cancelledReset=true export=true importDoesNotApply=true keyOptionsUnchanged=true");
           active=false;HudChecks.start();
         }
         frames=0;
       }catch(Throwable error){error.printStackTrace();System.out.println("SMOKE_FAILED gui stage="+stage);active=false;Minecraft.getMinecraft().shutdown();}
     }
+    private static void checkPresetLibrary(Minecraft mc, GuiScreen screen) throws Exception {
+      PresetService presets = CEQoL.presets();
+      presets.save(presets.capture("Baseline", "temperature"), false);
+      click(screen,13);
+      button(screen,100);
+      button(screen,101);
+      GuiTextField search = (GuiTextField)HudChecks.field(screen, "search");
+      HudChecks.input(screen,"mouseClicked","func_73864_a",new Class[]{int.class,int.class,int.class},
+        search.x + 4,search.y + 5,0);
+      for (char character : "baseline".toCharArray()) {
+        HudChecks.input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},character,0);
+      }
+      if (buttons(screen).stream().filter(control -> control.id >= 100 && control.visible).count() != 1) {
+        throw new AssertionError("Case-insensitive preset search did not filter both entries");
+      }
+      capture("preset-library-search");
+      click(screen,100);
+      click(screen,15);
+      GuiScreen rename = mc.currentScreen;
+      for (char character : "Evening".toCharArray()) {
+        HudChecks.input(rename,"keyTyped","func_73869_a",new Class[]{char.class,int.class},character,0);
+      }
+      click(rename,0);
+      if (mc.currentScreen != screen || !presets.list("presets").contains("Evening")
+          || presets.list("presets").contains("Baseline")) {
+        throw new AssertionError("Rename did not commit the selected preset");
+      }
+      click(screen,16);
+      if (!(mc.currentScreen instanceof GuiYesNo)) throw new AssertionError("Archive requires confirmation");
+      click(mc.currentScreen,0);
+      click(screen,12);
+      click(screen,100);
+      if (!presets.list("preset-archive").contains("Evening") || presets.list("presets").contains("Evening")) {
+        throw new AssertionError("Archive did not move the selected preset");
+      }
+      click(screen,17);
+      if (presets.list("preset-archive").contains("Evening") || !presets.list("presets").contains("Evening")) {
+        throw new AssertionError("Archive restore did not restore the selected preset");
+      }
+      System.out.println("SMOKE_PRESET_LIBRARY_PASS caseInsensitiveSearch=true rename=true archive=true restore=true");
+    }
+
+    private static void checkPresetHistory(Minecraft mc, GuiScreen screen) throws Exception {
+      PresetService presets = CEQoL.presets();
+      JsonObject original = new PresetSchema().capture("all", false);
+      int startingReserve = fishingReserve();
+      for (int reserve : new int[]{21, 22}) {
+        JsonObject plan = presets.capture("History " + reserve, "fishing");
+        plan.getAsJsonObject("settings").getAsJsonObject("fishing").addProperty("durabilityReserve", reserve);
+        presets.apply(plan);
+      }
+      click(screen, 18);
+      GuiScreen history = mc.currentScreen;
+      if (!history.getClass().getSimpleName().equals("PresetHistoryScreen")) throw new AssertionError("Missing history screen");
+      click(history, 101);
+      requirePresetPreview(mc.currentScreen);
+      if (buttons(mc.currentScreen).stream().anyMatch(control -> control.id == 0 && control.enabled)) {
+        throw new AssertionError("Older history step can be undone out of order");
+      }
+      click(mc.currentScreen, 1);
+      if (fishingReserve() != 22) throw new AssertionError("Inspecting an older step changed settings");
+      for (int expected : new int[]{21, startingReserve}) {
+        click(mc.currentScreen, 100);
+        GuiScreen preview = mc.currentScreen;
+        requirePresetPreview(preview);
+        String label = I18n.format("ceqol.presets.field.fishing.durabilityReserve");
+        String expectedRow = I18n.format("ceqol.presets.preview.change", label, Integer.toString(fishingReserve()), Integer.toString(expected));
+        boolean found = false;
+        for (Object line : (List<?>)HudChecks.field(preview, "lines")) {
+          if (expectedRow.equals(HudChecks.field(line, "text"))) found = true;
+        }
+        if (!found) throw new AssertionError("Missing history difference: " + expectedRow);
+        if (expected == 21) capture("preset-history-preview");
+        click(preview, 0);
+        if (fishingReserve() != expected) throw new AssertionError("History undo did not restore " + expected);
+      }
+      assertPresetState(original, "Two successive history undos");
+      click(mc.currentScreen, 0);
+      if (mc.currentScreen != screen) throw new AssertionError("History did not return to preset library");
+      System.out.println("SMOKE_PRESET_HISTORY_PASS steps=2 inspectOlder=true diff=true disk=true");
+    }
+
+    static List<String> historySnapshot() throws IOException {
+      List<String> snapshot = new ArrayList<>();
+      List<PresetService.HistoryEntry> entries = CEQoL.presets().history();
+      if (entries.size() < 2 || entries.size() > 5) throw new AssertionError("Unexpected history size " + entries.size());
+      for (PresetService.HistoryEntry entry : entries) {
+        snapshot.add(entry.name() + " hud=" + entry.isHudLayout());
+        for (PresetService.FieldChange diff : entry.changes()) {
+          snapshot.add(diff.group + "." + diff.field + " " + diff.before + " -> " + diff.after);
+        }
+      }
+      return snapshot;
+    }
+
+    private static void checkShortTemperature(Minecraft mc, GuiScreen screen) throws Exception {
+      int oldWidth = screen.width, oldHeight = screen.height;
+      try {
+        screen.setWorldAndResolution(mc, 320, 210);
+        click(screen, 102);
+        GuiButton duration = button(screen, 704);
+        if (duration.visible) throw new AssertionError("Duration overlaps the pinned temperature footer");
+        if (!duration.enabled) click(screen, 702);
+        for (int i = 0; i < 6 && !button(screen, 704).visible; i++) click(screen, 904);
+        duration = button(screen, 704);
+        GuiButton apply = button(screen, 1);
+        if (!duration.visible || duration.y + duration.height > apply.y || apply.y != 183) {
+          throw new AssertionError("Scrolling did not expose duration above the pinned footer");
+        }
+        net.minecraftforge.fml.client.config.GuiSlider slider = (net.minecraftforge.fml.client.config.GuiSlider)duration;
+        if (!slider.mousePressed(mc, slider.x + slider.width - 4, slider.y + 3)) {
+          throw new AssertionError("Visible duration slider could not be adjusted");
+        }
+        slider.mouseReleased(slider.x, slider.y);
+        double value = slider.getValue();
+        click(screen, 903);
+        for (int i = 0; i < 6 && !button(screen, 704).visible; i++) click(screen, 904);
+        if (value != 10 || ((net.minecraftforge.fml.client.config.GuiSlider)button(screen, 704)).getValue() != value) {
+          throw new AssertionError("Scrolling lost the updated duration");
+        }
+        System.out.println("SMOKE_TEMPERATURE_SHORT_PASS pinnedFooter=true scroll=true sliderDraft=true");
+      } finally {
+        screen.setWorldAndResolution(mc, oldWidth, oldHeight);
+      }
+    }
+
+    private static GuiButton button(GuiScreen screen, int id) throws Exception {
+      return buttons(screen).stream().filter(control -> control.id == id).findFirst().get();
+    }
+
+    private static void checkStyledSlider(Minecraft mc, GuiScreen screen) throws Exception {
+      GuiButton active = buttons(screen).stream().filter(button -> button.id == 101).findFirst().get();
+      if (active.mousePressed(mc, active.x + 1, active.y + 1)) {
+        throw new AssertionError("Active temperature tab became clickable");
+      }
+      net.minecraftforge.fml.client.config.GuiSlider slider = (net.minecraftforge.fml.client.config.GuiSlider)
+        buttons(screen).stream().filter(button -> button.id == 400).findFirst().get();
+      if (!slider.mousePressed(mc, slider.x + 4, slider.y + 4)) {
+        throw new AssertionError("Temperature slider rejected a click");
+      }
+      slider.drawButton(mc, slider.x + slider.width - 4, slider.y + 4, 0);
+      if (slider.getValue() != 2.0 || !slider.isMouseOver()) {
+        throw new AssertionError("Temperature slider did not move to the maximum");
+      }
+      slider.mouseReleased(slider.x, slider.y);
+      slider.drawButton(mc, slider.x, slider.y, 0);
+      if (slider.getValue() != 2.0 || slider.dragging) {
+        throw new AssertionError("Temperature slider continued moving after release");
+      }
+    }
+
+    private static void assertStyledButtons(GuiScreen screen) throws Exception {
+      List<GuiButton> controls = buttons(screen);
+      if (controls.isEmpty()) throw new AssertionError("No settings controls to verify");
+      for (GuiButton button : controls) {
+        if (!button.getClass().getName().startsWith("dev.rlcraftceaddons.")) {
+          throw new AssertionError("Settings control still uses the vanilla style: " + button.displayString);
+        }
+      }
+    }
+
+    private static void checkConfigHome(Minecraft mc, GuiScreen screen) throws Exception {
+      int originalWidth = screen.width, originalHeight = screen.height;
+      try {
+        screen.setWorldAndResolution(mc, 320, 224);
+        assertHomeButtons(screen, 0, 1, 2, 3, 4, 5, 6, 7, 8);
+        if (!button(screen, 4).enabled) throw new AssertionError("Reforge settings shortcut is disabled");
+        screen.setWorldAndResolution(mc, 176, 200);
+        assertHomeButtons(screen, 0, 1, 3, 4, 8, 10, 11);
+        clickHomeTab(screen, 11);
+        assertHomeButtons(screen, 0, 2, 5, 6, 7, 10, 11);
+        clickHomeTab(screen, 10);
+        assertHomeButtons(screen, 0, 1, 3, 4, 8, 10, 11);
+        screen.setWorldAndResolution(mc, 128, 164);
+        assertHomeButtons(screen, 0);
+      } finally {
+        screen.setWorldAndResolution(mc, originalWidth, originalHeight);
+      }
+      System.out.println("SMOKE_CONFIG_HOME_PASS twoColumns=true narrowTabs=true tinyFallback=true localized=true");
+    }
+
+    private static void assertHomeButtons(GuiScreen screen, int... ids) throws Exception {
+      if (ids.length > 1 && Boolean.getBoolean("smoke.expectFeatureSwitches")) {
+        ids = Arrays.copyOf(ids, ids.length + 1);
+        ids[ids.length - 1] = 9;
+        Arrays.sort(ids);
+      }
+      if (ids.length > 1 && Boolean.getBoolean("smoke.expectSettingsSearch")) {
+        ids = Arrays.copyOf(ids, ids.length + 1);
+        ids[ids.length - 1] = 12;
+        Arrays.sort(ids);
+      }
+      if (ids.length > 1 && Boolean.getBoolean("smoke.expectPersonalBackup")) {
+        ids = Arrays.copyOf(ids, ids.length + 1);
+        ids[ids.length - 1] = 15;
+        Arrays.sort(ids);
+      }
+      if (ids.length > 1 && (Boolean.getBoolean("smoke.expectSettingsOnboarding")
+              || I18n.hasKey("ceqol.config.home.guide.button"))) {
+        ids = Arrays.copyOf(ids, ids.length + 1);
+        ids[ids.length - 1] = 17;
+        Arrays.sort(ids);
+      }
+      if (ids.length > 1 && I18n.hasKey("ceqol.tools.title")) {
+        ids = Arrays.copyOf(ids, ids.length + 1);
+        ids[ids.length - 1] = 18;
+        Arrays.sort(ids);
+      }
+      List<GuiButton> controls = buttons(screen);
+      int[] actual = controls.stream().mapToInt(button -> button.id).sorted().toArray();
+      if (!Arrays.equals(actual, ids)) {
+        throw new AssertionError("Unexpected config buttons: " + Arrays.toString(actual));
+      }
+      for (GuiButton button : controls) {
+        if (button.x < 0 || button.y < 0 || button.x + button.width > screen.width
+            || button.y + button.height > screen.height || button.displayString.startsWith("ceqol.")) {
+          throw new AssertionError("Invalid bounds or localization for " + button.displayString);
+        }
+        for (GuiButton other : controls) {
+          if (button.id < other.id && button.x < other.x + other.width && button.x + button.width > other.x
+              && button.y < other.y + other.height && button.y + button.height > other.y) {
+            throw new AssertionError("Overlapping config buttons " + button.id + " and " + other.id);
+          }
+        }
+      }
+    }
+
+    private static void checkSettingsSearch(Minecraft mc, GuiScreen home) throws Exception {
+      String fishing = readCfg("ceqol.cfg"), thirst = readCfg("thirstpreview.cfg"), temp = readCfg("sdtemperaturehud.cfg");
+      click(home, 4);
+      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.QUALITY_PANEL.ordinal());
+      click(mc.currentScreen, 1);
+      if (I18n.hasKey("ceqol.tools.title")) checkTools(mc,home);
+      querySettings(home, "仅预警");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.TEMPERATURE_WARNINGS_ONLY.ordinal());
+      capture("hud-visibility-settings");
+      click(mc.currentScreen, 1);
+      querySettings(home, "仅持竿");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.FISHING_ROD_ONLY.ordinal());
+      click(mc.currentScreen, 1);
+      querySettings(home, "搜狗");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.FULLSCREEN_IME.ordinal());
+      capture("fullscreen-ime-search");
+      GuiButton ime = button(mc.currentScreen, 10 + Feature.FULLSCREEN_IME.ordinal());
+      capture("fullscreen-ime-help", ime.x + 5, ime.y + 4);
+      click(mc.currentScreen, 1);
+      querySettings(home, "耐久");
+      if (settingsResults(home).size() < 2
+              || !settingsResults(home).get(0).displayString.equals(I18n.format("ceqol.presets.field.fishing.durabilityReserve"))) {
+        throw new AssertionError("Durability search did not prioritize the rod reserve");
+      }
+      capture("settings-search-durability");
+      HudChecks.input(home, "keyTyped", "func_73869_a", new Class[]{char.class, int.class}, '\r', Keyboard.KEY_RETURN);
+      GuiScreen fishingPage = mc.currentScreen;
+      requireSearchTarget(fishingPage, "AutoFishConfigScreen", 30);
+      capture("settings-search-rod-target");
+      click(fishingPage, 9);
+      if (mc.currentScreen != home || !"耐久".equals(((GuiTextField) HudChecks.field(home, "search")).getText())
+              || settingsResults(home).size() < 2) {
+        throw new AssertionError("Returning from a setting lost its search results");
+      }
+
+      querySettings(home, "水滴");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "ThirstPreviewConfigScreen", 1);
+      click(mc.currentScreen, 4);
+      querySettings(home, "重铸 概率");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 11);
+      click(mc.currentScreen, 1);
+
+      querySettings(home, "摘要");
+      click(home, settingsResults(home).get(0).id);
+      GuiScreen features = mc.currentScreen;
+      features.setWorldAndResolution(mc, 208, 210);
+      requireSearchTarget(features, "FeatureConfigScreen", 17);
+      click(features, 1);
+      querySettings(home, "预警 闪烁");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "GuiHudConfig", 700);
+      click(mc.currentScreen, 3);
+
+      querySettings(home, "装备温度");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.TEMPERATURE_ITEM_TOOLTIP.ordinal());
+      click(mc.currentScreen, 1);
+      querySettings(home, "准星");
+      click(home, settingsResults(home).get(0).id);
+      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.MOB_DROP_LOOKUP_SHORTCUT.ordinal());
+      click(mc.currentScreen, 1);
+
+      int width = home.width, height = home.height;
+      home.setWorldAndResolution(mc, 208, 210);
+      querySettings(home, "en_us".equals(mc.gameSettings.language) ? "fishing" : "钓鱼");
+      if (!button(home, 14).enabled || settingsResults(home).size() != 4) throw new AssertionError("Missing result pagination");
+      click(home, 14);
+      if (settingsResults(home).isEmpty() || settingsResults(home).get(0).id <= 103) throw new AssertionError("Result page did not advance");
+      home.setWorldAndResolution(mc, width, height);
+
+      querySettings(home, "no-settings-match-739");
+      if (!settingsResults(home).isEmpty()) throw new AssertionError("Unrelated query returned results");
+      HudChecks.input(home, "keyTyped", "func_73869_a", new Class[]{char.class, int.class}, '\0', Keyboard.KEY_ESCAPE);
+      if (mc.currentScreen != home || !((GuiTextField) HudChecks.field(home, "search")).getText().isEmpty()) {
+        throw new AssertionError("Escape did not restore the configuration home");
+      }
+      if (!fishing.equals(readCfg("ceqol.cfg")) || !thirst.equals(readCfg("thirstpreview.cfg"))
+              || !temp.equals(readCfg("sdtemperaturehud.cfg"))) throw new AssertionError("Search navigation saved settings");
+      System.out.println("SMOKE_SETTINGS_SEARCH_PASS localized=true reforgeEntry=true ime=true pagination=true returnPreservesQuery=true noWrites=true");
+    }
+
+    private static List<GuiButton> settingsResults(GuiScreen home) throws Exception {
+      List<GuiButton> rows = new ArrayList<>();
+      for (GuiButton control : buttons(home)) if (control.id >= 100) rows.add(control);
+      return rows;
+    }
+
+    private static void checkSource(GuiScreen tools,int id,String shot,String... sources) throws Exception {
+      if(!I18n.hasKey("ceqol.tools.origin"))return;
+      GuiButton b=button(tools,id);
+      int x=b.x+b.width/2,y=b.y+8;
+      // These screens are drawn repeatedly in one frame, without the normal frame clear.
+      net.minecraft.client.renderer.GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
+      if(shot!=null)capture(shot,x,y);
+      else tools.drawScreen(x,y,0);
+      java.lang.reflect.Method method=tools.getClass().getDeclaredMethod("hoveredTip",int.class,int.class,String.class);
+      method.setAccessible(true);
+      List<?> tip=(List<?>)method.invoke(tools,x,y,"");
+      String text=tip.toString();
+      if(!text.contains(I18n.format("ceqol.tools.origin","").trim()) || text.contains("ceqol.tools.") ||
+          text.contains("\\n") || text.contains("Format error"))throw new AssertionError("Bad tip "+id+" "+text);
+      for(String source:sources){
+        String line=sources.length>1?"· "+source:I18n.format("ceqol.tools.origin",source);
+        if(!text.contains(line) || text.indexOf(line)!=text.lastIndexOf(line))
+          throw new AssertionError("Wrong source "+id+" "+text);
+      }
+      if(shot!=null)System.out.println("SOURCE_TIP "+shot+" "+text);
+      if(id==23) {
+        capture("aegis-idle",0,0);
+        if(!((List<?>)method.invoke(tools,0,0,"")).isEmpty())throw new AssertionError("Sticky tip");
+      }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void checkRecentSources(Minecraft mc,GuiScreen home) throws Exception {
+      java.lang.reflect.Field f=Class.forName("dev.rlcraftceaddons.ceqol.client.tools.ClientTools").getDeclaredField("recent");
+      f.setAccessible(true);
+      Deque<String> recent=(Deque<String>)f.get(null);
+      synchronized(recent) {
+        List<String> old=new ArrayList<>(recent);
+        try {
+          recent.clear();
+          recent.add("lycanitesmobs:entity.aegis.say");
+          recent.add("unknownfixture:ambient");
+          click(home,18);
+        } finally { recent.clear(); recent.addAll(old); }
+      }
+      GuiScreen tools=mc.currentScreen;
+      click(tools,12);
+      checkSource(tools,25,"recent-source","Lycanites Mobs");
+      click(tools,26);
+      checkSource(tools,25,null,"unknownfixture");
+      click(tools,1);
+    }
+
+    private static void checkTools(Minecraft mc,GuiScreen home) throws Exception {
+      File config = new File(mc.gameDir,"config/ceqol-tools.cfg");
+      if(I18n.format("ceqol.tools.opacity").contains("Format error"))throw new AssertionError("Broken percent escape");
+      click(home,18);
+      GuiScreen tools=mc.currentScreen;
+      requireSearchTarget(tools,"ClientToolsScreen",10);
+      click(tools,20);
+      click(tools,1);
+      if(config.exists())throw new AssertionError("Cancel wrote client tools");
+      for(int i=0;i<3;i++){
+        querySettings(home,new String[]{"容器高亮","铁砧等级","指定音效静音"}[i]);
+        click(home,settingsResults(home).get(0).id);
+        tools=mc.currentScreen;
+        requireSearchTarget(tools,"ClientToolsScreen",10+i);
+        checkSource(tools,20,i==1?"anvil-source":null,i==1?"Minecraft":"CE QoL");
+        click(tools,20);
+        if(i==2) {
+          click(tools,23);
+          checkSource(tools,22,null,"Minecraft");
+          checkSource(tools,23,"aegis-source","Lycanites Mobs");
+          if(I18n.hasKey("ceqol.tools.more")){
+            click(tools,27);
+            for(int group=0;group<4;group++){
+              click(tools,30+group);
+              requireSearchTarget(tools,"ClientToolsScreen",30+group);
+              for(int pos=0;pos<10;pos++){
+                String label=button(tools,100+group*10+pos).displayString;
+                checkSource(tools,100+group*10+pos,null);
+                if(label.startsWith("ceqol.") || label.contains("Format error"))throw new AssertionError(label);
+              }
+              if(group==0)checkSource(tools,104,"frogs-source","Dynamic Surroundings","Quark");
+              if(group==3)checkSource(tools,136,"heartbeat-source","First Aid","Enhanced Visuals","Dynamic Surroundings","Jason's more rf bauble");
+              click(tools,new int[]{101,116,124,137}[group]);
+              capture("sound-presets-"+group);
+            }
+            click(tools,28);
+          }
+        }
+        capture("client-tools-"+i);
+        if(i==0){
+          GuiTextField distance = (GuiTextField)((List<?>)HudChecks.field(tools,"fields")).get(1);
+          distance.setText("999");
+          click(tools,0);
+          if(mc.currentScreen!=tools || config.exists())throw new AssertionError("Invalid distance saved");
+          distance.setText("55");
+        }
+        click(tools,0);
+        if(mc.currentScreen!=home)throw new AssertionError("Tool settings not saved");
+      }
+      String saved=readCfg("ceqol-tools.cfg");
+      if(I18n.hasKey("ceqol.tools.origin"))checkRecentSources(mc,home);
+      if(!saved.contains("range=55") || !saved.contains("showCost=true") || !saved.contains("aegis=true"))
+        throw new AssertionError("Missing saved client settings");
+      if (I18n.hasKey("ceqol.tools.more")) {
+        for(String key:new String[]{"THUNDER","VILLAGER","ROAR","RINGING"})
+          if(!saved.contains(key))throw new AssertionError("Missing preset "+key);
+        for(int g=0;g<4;g++){
+          querySettings(home,new String[]{"打雷","村民","龙吼","耳鸣"}[g]);
+          click(home,settingsResults(home).get(0).id);
+          tools=mc.currentScreen;
+          requireSearchTarget(tools,"ClientToolsScreen",30+g);
+          click(tools,100+10*g);
+          HudChecks.input(tools,"keyTyped","func_73869_a",new Class[]{char.class,int.class},(char)0,Keyboard.KEY_ESCAPE);
+          click(tools,1);
+          if(!saved.equals(readCfg("ceqol-tools.cfg")))throw new AssertionError("Cancellation wrote preset changes");
+        }
+        System.out.println("SOUND_PRESETS_PASS 40 labels, 4 groups, search, save and cancel");
+      }
+      if(I18n.hasKey("ceqol.tools.mobs")) {
+        querySettings(home,"紫火");
+        click(home,settingsResults(home).get(0).id);
+        tools=mc.currentScreen;
+        requireSearchTarget(tools,"ClientToolsScreen",13);
+        for(int id:new int[]{40,42,45,44}) click(tools,id);
+        capture("mob-highlights");
+        checkSource(tools,42,"champion-source","Champions");
+        checkSource(tools,45,null,"Scaling Health");
+        checkSource(tools,61,"glow-source","CE QoL");
+        if(I18n.hasKey("ceqol.tools.mobs.glow")) {
+          click(tools,60);
+          click(tools,61);
+        }
+        click(tools,41);
+        click(tools,57);
+        capture("mob-roster");
+        for(int id=50;id<58;id++)checkSource(tools,id,null);
+        checkSource(tools,50,null,"Defiled Lands");
+        checkSource(tools,52,"pixie-source","Familiar Fauna","Ice and Fire");
+        checkSource(tools,55,null,"Minecraft");
+        GuiTextField extra = (GuiTextField)((List<?>)HudChecks.field(tools,"fields")).get(0);
+        extra.setText("bad::id");
+        click(tools,0);
+        if(!saved.equals(readCfg("ceqol-tools.cfg")))throw new AssertionError("Invalid roster saved");
+        extra.setText("minecraft:witch");
+        click(tools,48);
+        click(tools,12);
+        click(tools,13);
+        click(tools,0);
+        saved=readCfg("ceqol-tools.cfg");
+        if(I18n.hasKey("ceqol.tools.mobs.glow") && (!saved.contains("glow=true") || !saved.contains("boxes=false")))
+          throw new AssertionError("Independent outline options not saved");
+        for(String k:new String[]{"rare=true","champion=true","blight=true","stars=4","SERPENT=true","minecraft:witch","range=55","THUNDER"})
+          if(!saved.contains(k))throw new AssertionError("Missing "+k);
+        click(home,18);
+        tools=mc.currentScreen;
+        click(tools,13);
+        click(tools,43);
+        click(tools,1);
+        if(!saved.equals(readCfg("ceqol-tools.cfg")))throw new AssertionError("Cancel wrote stars");
+        System.out.println("MOB_SETTINGS_PASS search tabs roster validation save cancel");
+      }
+      if(I18n.hasKey("ceqol.tools.actions")) {
+        for(String query:new String[]{"附魔规划","附魔预览","自动重铸","灵魂出窍","快速添加地图路径点"}){
+          querySettings(home,query);
+          click(home,settingsResults(home).get(0).id);
+          tools=mc.currentScreen;
+          requireSearchTarget(tools,"ClientToolsScreen",14);
+          if(query.equals("附魔规划")){
+            for(int i=70;i<=74;i++) click(tools,i);
+            checkSource(tools,70,null,"Minecraft");
+            checkSource(tools,71,null,"Minecraft");
+            checkSource(tools,72,"reforge-source","Quality Tools");
+            checkSource(tools,73,null,"CE QoL");
+            checkSource(tools,74,"waypoint-source","Xaero's Minimap");
+            GuiTextField limit=(GuiTextField)((List<?>)HudChecks.field(tools,"fields")).get(0);
+            limit.setText("65"); click(tools,0);
+            if(mc.currentScreen!=tools)throw new AssertionError("invalid roll limit");
+            limit.setText("12");
+            click(tools,12);click(tools,14);
+            capture("actions");
+            click(tools,0);
+            for(String k:new String[]{"PLAN=true","PREVIEW=true","CAMERA=true","AUTO=true","POINT=true","attempts=12"})
+              if(!readCfg("ceqol-tools.cfg").contains(k))throw new AssertionError(k);
+          } else click(tools,1);
+        }
+        System.out.println("QUICK_SETTINGS_PASS");
+      }
+      System.out.println("SMOKE_TOOLS_PASS search=true cancel=true validation=true persistence=true");
+    }
+
+    private static void querySettings(GuiScreen home, String query) throws Exception {
+      click(home, 12);
+      GuiTextField field = (GuiTextField) HudChecks.field(home, "search");
+      HudChecks.input(home, "mouseClicked", "func_73864_a", new Class[]{int.class, int.class, int.class},
+              field.x + 5, field.y + 5, 0);
+      for (char character : query.toCharArray()) {
+        HudChecks.input(home, "keyTyped", "func_73869_a", new Class[]{char.class, int.class}, character, 0);
+      }
+    }
+
+    private static void requireSearchTarget(GuiScreen screen, String name, int id) throws Exception {
+      if (!name.equals(screen.getClass().getSimpleName())) throw new AssertionError("Expected " + name + ", got " + screen);
+      GuiButton target = button(screen, id);
+      if (!target.visible || !((Boolean) HudChecks.field(target, "selected"))) {
+        throw new AssertionError("Search did not highlight visible setting " + id);
+      }
+    }
+
+    private static void checkSettingsOnboarding(Minecraft mc, GuiScreen home) throws Exception {
+      if (!I18n.hasKey("ceqol.config.home.guide.button")
+              || !I18n.format("ceqol.config.home.guide.button").equals(button(home, 17).displayString)) {
+        throw new AssertionError("Settings usage guide entry is missing");
+      }
+      click(home, 17);
+      GuiScreen guide = mc.currentScreen;
+      if (!guide.getClass().getSimpleName().equals("SettingsChangesScreen")) {
+        throw new AssertionError("Settings guide did not open");
+      }
+      List<String> lines = reviewLines(guide);
+      for (String topic : Arrays.asList("guide.3", "guide.4", "guide.6", "guide.drops", "guide.backups")) {
+        if (!I18n.hasKey("ceqol.config.home." + topic)
+                || !lines.contains(I18n.format("ceqol.config.home." + topic))) {
+          throw new AssertionError("Settings guide is missing " + topic);
+        }
+      }
+      capture("settings-usage-guide");
+      click(guide, 1);
+      if (mc.currentScreen != home) throw new AssertionError("Guide did not return to the settings home");
+
+      click(home, 1);
+      GuiScreen temperature = mc.currentScreen;
+      checkGuidePage(mc, temperature, 905, "temperature-usage-guide");
+      click(temperature, 302);
+      GuiScreen map = mc.currentScreen;
+      checkGuidePage(mc, map, 3, "map-temperature-usage-guide");
+      click(map, 2);
+      click(temperature, 3);
+
+      click(home, 3);
+      GuiScreen thirst = mc.currentScreen;
+      capture("thirst-settings-onboarding");
+      checkGuidePage(mc, thirst, 5, "thirst-usage-guide");
+      click(thirst, 4);
+
+      click(home, 6);
+      GuiScreen fishing = mc.currentScreen;
+      capture("fishing-settings-onboarding");
+      checkGuidePage(mc, fishing, 12, "fishing-usage-guide");
+      click(fishing, 9);
+
+      click(home, 2);
+      GuiScreen controls = mc.currentScreen;
+      checkGuidePage(mc, controls, 8, "controls-usage-guide");
+      click(controls, 7);
+      GuiScreen profiles = mc.currentScreen;
+      checkGuidePage(mc, profiles, 11, "key-profiles-usage-guide");
+      click(profiles, 0);
+      click(controls, 1);
+      if (mc.currentScreen != home) throw new AssertionError("Guide navigation lost the settings home");
+      System.out.println("SMOKE_SETTINGS_ONBOARDING_PASS home=true temperature=true map=true thirst=true "
+              + "fishing=true controls=true profiles=true back=true");
+    }
+
+    private static void checkGuidePage(Minecraft mc, GuiScreen parent, int open, String image) throws Exception {
+      click(parent, open);
+      GuiScreen guide = mc.currentScreen;
+      if (!guide.getClass().getSimpleName().equals("SettingsChangesScreen") || reviewLines(guide).isEmpty()) {
+        throw new AssertionError("Missing usage guide for " + parent.getClass().getSimpleName());
+      }
+      capture(image);
+      int width = guide.width, height = guide.height;
+      try {
+        guide.setWorldAndResolution(mc, 148, 90);
+        if (((List<?>) HudChecks.field(guide, "lines")).isEmpty() || !button(guide, 3).visible) {
+          throw new AssertionError("Very small guide lost its instructions or paging");
+        }
+        click(guide, 3);
+        if ((Integer) HudChecks.field(guide, "page") != 1) throw new AssertionError("Guide could not page forward");
+      } finally {
+        guide.setWorldAndResolution(mc, width, height);
+      }
+      click(guide, 1);
+      if (mc.currentScreen != parent) throw new AssertionError("Guide did not return to " + parent.getClass().getSimpleName());
+    }
+
+    private static void checkFeatureSwitches(Minecraft mc, GuiScreen home) throws Exception {
+      click(home, 9);
+      GuiScreen page = mc.currentScreen;
+      assertStyledButtons(page);
+      if (!page.getClass().getSimpleName().equals("FeatureConfigScreen")) throw new AssertionError("Missing feature page");
+      for (Feature feature : Feature.values()) {
+        String key = "ceqol.features." + feature.key;
+        if (!I18n.hasKey(key) || !I18n.hasKey(key + ".help") || feature.enabled() != feature.defaultEnabled) {
+          throw new AssertionError("Missing description or default for " + feature.key);
+        }
+      }
+      int width = page.width, height = page.height;
+      page.setWorldAndResolution(mc, 208, 210);
+      if (!button(page, 3).enabled) throw new AssertionError("Small feature window cannot page");
+      EnumSet<Feature> visible = EnumSet.noneOf(Feature.class);
+      while (true) {
+        for (GuiButton item : buttons(page)) {
+          if (item.id >= 10 && item.visible) visible.add(Feature.values()[item.id - 10]);
+        }
+        if (!button(page, 3).enabled) break;
+        click(page, 3);
+      }
+      if (!visible.equals(EnumSet.allOf(Feature.class))) {
+        throw new AssertionError("Some feature switches are inaccessible in a small window: " + visible);
+      }
+      click(page, 1);
+      click(home, 9);
+      page = mc.currentScreen;
+      if (page.width != width || page.height != height) page.setWorldAndResolution(mc, width, height);
+      click(page, 10);
+      if (!Feature.QUALITY_PANEL.enabled() || !button(page, 0).enabled) throw new AssertionError("Unsaved toggle was applied");
+      click(page, 1);
+      File file = new File(mc.gameDir, "config/" + FeatureConfig.FILE_NAME);
+      if (mc.currentScreen != home || file.exists()) throw new AssertionError("Cancel unexpectedly wrote feature switches");
+      click(home, 9);
+      page = mc.currentScreen;
+      if (Boolean.getBoolean("smoke.expectFeatureReview")) checkFeatureReview(mc, page, file);
+      firstFeaturePage(page);
+      capture("feature-switches-zh");
+      while (true) {
+        for (GuiButton item : new ArrayList<>(buttons(page))) {
+          if (item.id >= 10 && item.visible && Feature.values()[item.id - 10].defaultEnabled) click(page, item.id);
+        }
+        GuiButton next = buttons(page).stream().filter(item -> item.id == 3 && item.enabled).findFirst().orElse(null);
+        if (next == null) break;
+        click(page, next.id);
+      }
+      capture("feature-switches-last-page");
+      click(page, 0);
+      if (Boolean.getBoolean("smoke.expectFeatureReview")) {
+        GuiScreen review = mc.currentScreen;
+        if (file.exists()) throw new AssertionError("Review wrote feature options");
+        click(review, 0);
+      }
+      if (mc.currentScreen != home || !file.isFile()) throw new AssertionError("Feature settings were not saved");
+      for (Feature feature : Feature.values()) {
+        if (feature.enabled() != feature.restart) throw new AssertionError("Incorrect effect timing: " + feature.key);
+      }
+      if (!FeatureConfig.get().saved().isEmpty()) throw new AssertionError("Disabled features were not persisted");
+      Class<?> tileClass = Class.forName("com.tmtravlr.qualitytools.reforging.TileEntityReforgingStation");
+      Object tile = tileClass.getConstructor().newInstance();
+      GuiScreen station = (GuiScreen) Class.forName("com.tmtravlr.qualitytools.reforging.GuiReforgingStation")
+              .getConstructor(net.minecraft.entity.player.InventoryPlayer.class, tileClass)
+              .newInstance(new net.minecraft.entity.player.InventoryPlayer(null), tile);
+      GuiOpenEvent opening = new GuiOpenEvent(station);
+      new dev.rlcraftceaddons.reforgingquality.QualityPanel().open(opening);
+      if (opening.getGui() != station) throw new AssertionError("Disabling both reforge options replaced the original station");
+      if (Boolean.getBoolean("smoke.expectFeatureReview")) {
+        click(home, 9);
+        page = mc.currentScreen;
+        // Outside zh_cn the language restriction takes precedence over restart status.
+        requireFeatureState(page, Feature.CHINESE_TRANSLATIONS,
+                "zh_cn".equals(mc.gameSettings.language) ? "RESTART_PENDING" : "CHINESE_ONLY");
+        if (!Feature.CHINESE_TRANSLATIONS.enabled() || FeatureConfig.get().saved().contains(Feature.CHINESE_TRANSLATIONS)) {
+          throw new AssertionError("Translation toggle must remain pending until restart");
+        }
+        requireFeatureState(page, Feature.FISHING_SUMMARY, "DISABLED");
+        capture("feature-restart-pending");
+        clickFeature(page, Feature.CHINESE_TRANSLATIONS);
+        click(page, 0);
+        GuiScreen review = mc.currentScreen;
+        if (!reviewLines(review).contains(I18n.format("ceqol.features.review.cancel_restart"))) {
+          throw new AssertionError("Reverting a pending change should not require restarting");
+        }
+        click(review, 1);
+        click(page, 1);
+        System.out.println("SMOKE_FEATURE_STATUS_PASS missingDependency=true activeState=true pendingRestart=true reviewCancelsRestart=true");
+      }
+      FeatureConfig.get().save(EnumSet.of(Feature.QUALITY_PANEL, Feature.QUALITY_PREVIEW,
+              Feature.RS_QUALITY_TRANSFER, Feature.FISHING_SUMMARY,
+              Feature.TEMPERATURE_ITEM_TOOLTIP, Feature.MOB_DROP_LOOKUP_SHORTCUT, Feature.QUALITY_TARGET_NOTICE));
+      System.out.println("SMOKE_FEATURE_SWITCHES_PASS localized=" + Feature.values().length
+              + " paged=true staged=true cancel=true save=true restartPending=true originalStation=true");
+    }
+
+    private static void firstFeaturePage(GuiScreen page) throws Exception {
+      while (buttons(page).stream().anyMatch(item -> item.id == 2 && item.enabled)) click(page, 2);
+    }
+
+    private static void clickFeature(GuiScreen page, Feature feature) throws Exception {
+      int id = 10 + feature.ordinal();
+      firstFeaturePage(page);
+      while (buttons(page).stream().noneMatch(item -> item.id == id && item.visible)) {
+        if (buttons(page).stream().noneMatch(item -> item.id == 3 && item.enabled)) {
+          throw new AssertionError("Cannot reach feature " + feature.key);
+        }
+        click(page, 3);
+      }
+      click(page, id);
+    }
+
+    private static void checkFeatureReview(Minecraft mc, GuiScreen page, File file) throws Exception {
+      requireFeatureState(page, Feature.LOOT_TABLE_DROPS, "MISSING");
+      requireFeatureState(page, Feature.FISHING_SUMMARY, "ENABLED");
+      clickFeature(page, Feature.CHINESE_TRANSLATIONS);
+      clickFeature(page, Feature.FISHING_SUMMARY);
+      requireFeatureState(page, Feature.FISHING_SUMMARY, "ENABLED");
+      click(page, 0);
+      GuiScreen review = mc.currentScreen;
+      if (!review.getClass().getSimpleName().equals("SettingsChangesScreen")) throw new AssertionError("Missing feature review");
+      List<String> lines = reviewLines(review);
+      String prefix = "ceqol.features.";
+      String on = I18n.format("options.on"), off = I18n.format("options.off");
+      List<String> expected = Arrays.asList(
+          I18n.format(prefix + "review.change", I18n.format(prefix + "fishingSummary"), on, off),
+          I18n.format(prefix + "live"),
+          I18n.format(prefix + "review.change", I18n.format(prefix + "chineseTranslations"), on, off),
+          I18n.format(prefix + "restart"));
+      if (!expected.equals(lines) || file.exists() || !Feature.FISHING_SUMMARY.enabled()) {
+        throw new AssertionError("Review did not show the two staged changes and their timing: " + lines);
+      }
+      capture("feature-confirm-review");
+      click(review, 1);
+      if (mc.currentScreen != page || !button(page, 0).enabled || file.exists()) {
+        throw new AssertionError("Returning from review lost the draft or saved it");
+      }
+      clickFeature(page, Feature.CHINESE_TRANSLATIONS);
+      clickFeature(page, Feature.FISHING_SUMMARY);
+      if (button(page, 0).enabled) throw new AssertionError("Reverted draft should have no changes");
+      System.out.println("SMOKE_FEATURE_REVIEW_PASS changedOnly=true timings=true noWrite=true returnsToDraft=true");
+    }
+
+    private static List<String> reviewLines(GuiScreen review) throws Exception {
+      List<String> text = new ArrayList<>();
+      for (Object line : (List<?>) HudChecks.field(review, "content")) {
+        text.add((String) HudChecks.field(line, "text"));
+      }
+      return text;
+    }
+
+    private static void requireFeatureState(GuiScreen page, Feature feature, String expected) throws Exception {
+      Map<?, ?> states = (Map<?, ?>) HudChecks.field(page, "states");
+      if (!expected.equals(((Enum<?>) states.get(feature)).name())) {
+        throw new AssertionError("Unexpected state for " + feature.key + ": " + states.get(feature));
+      }
+    }
+
+    private static void clickHomeTab(GuiScreen screen, int id) throws Exception {
+      GuiButton button = buttons(screen).stream().filter(entry -> entry.id == id).findFirst().get();
+      HudChecks.input(screen, "mouseClicked", "func_73864_a", new Class[]{int.class, int.class, int.class},
+        button.x + button.width / 2, button.y + button.height / 2, 0);
+    }
+
     private static void click(GuiScreen screen,int id) throws Exception {
       List<GuiButton> list=buttons(screen);for(GuiButton button:list)if(button.id==id){action(screen,button,list);return;}
       throw new AssertionError("Missing button "+id);
+    }
+    private static void requirePresetPreview(GuiScreen screen) {
+      if(screen==null || !screen.getClass().getSimpleName().equals("PresetChangesScreen"))
+        throw new AssertionError("Missing preset field changes preview");
+    }
+    private static void verifyPresetPreviewRows(GuiScreen screen)throws Exception {
+      List<?> rendered=(List<?>)HudChecks.field(screen,"lines");
+      List<String> rows=new ArrayList<>();
+      for(Object line:rendered)rows.add((String)HudChecks.field(line,"text"));
+      String field="ceqol.presets.field.";
+      String row="ceqol.presets.preview.change";
+      String scale=I18n.format(field+"temperature.scale");
+      String reserve=I18n.format(field+"fishing.durabilityReserve");
+      String tooltip=I18n.format(field+"hydration.showTooltip");
+      if(scale.equals(field+"temperature.scale") || reserve.equals(field+"fishing.durabilityReserve")
+              || tooltip.equals(field+"hydration.showTooltip")
+              || !rows.contains(I18n.format(row,scale,"1.6","1.25"))
+              || !rows.contains(I18n.format(row,reserve,"37","11"))
+              || !rows.contains(I18n.format(row,tooltip,I18n.format("options.off"),I18n.format("options.on"))))
+        throw new AssertionError("Preset fields or before/after values missing: "+rows);
+      if(rows.stream().anyMatch(line->line.contains(I18n.format(field+"fishing.protectRod"))))
+        throw new AssertionError("Unchanged protection setting present in preview");
+    }
+    private static void verifyPresetPreviewPages(GuiScreen screen)throws Exception {
+      Minecraft mc=Minecraft.getMinecraft();
+      int width=screen.width,height=screen.height;
+      try {
+        screen.setWorldAndResolution(mc,300,130);
+        click(screen,3);
+        if((Integer)HudChecks.field(screen,"page")!=1)throw new AssertionError("Preset preview could not page down");
+        click(screen,2);
+        if((Integer)HudChecks.field(screen,"page")!=0)throw new AssertionError("Preset preview could not page up");
+      } finally {
+        screen.setWorldAndResolution(mc,width,height);
+      }
+    }
+    private static void editPresetColors(GuiScreen screen)throws Exception {
+      click(screen,103);click(screen,201);
+      @SuppressWarnings("unchecked")
+      Map<ThemeColorField,GuiTextField> fields=(Map<ThemeColorField,GuiTextField>)HudChecks.field(screen,"colorFields");
+      fields.get(ThemeColorField.SEVERE_COLD).setText(MANUAL_CHANGED_COLOR);
+      fields.get(ThemeColorField.COLD).setText(MANUAL_UNCHANGED_COLOR);
+      click(screen,2);
+    }
+    private static void replacePresetColors(JsonObject state) {
+      JsonObject temperature=state.getAsJsonObject("temperature");
+      temperature.addProperty("theme.severeCold",MANUAL_CHANGED_COLOR);
+      temperature.addProperty("theme.cold",MANUAL_UNCHANGED_COLOR);
+    }
+    private static void assertManualPresetColors() {
+      if(!MANUAL_CHANGED_COLOR.equals(HudConfig.theme.severeCold) || !MANUAL_UNCHANGED_COLOR.equals(HudConfig.theme.cold))
+        throw new AssertionError("Ordinary preset undo lost newer manual colors: severeCold="+HudConfig.theme.severeCold
+                +", cold="+HudConfig.theme.cold);
+    }
+    private static void assertPresetState(JsonObject expected,String operation)throws Exception {
+      PresetSchema schema=new PresetSchema();
+      JsonObject live=schema.capture("all",false);
+      File configDir=new File(Minecraft.getMinecraft().gameDir,"config");
+      for(String group:PresetSchema.GROUPS) {
+        JsonObject values=expected.getAsJsonObject(group);
+        for(Map.Entry<String,JsonElement> field:values.entrySet()) {
+          JsonElement actual=live.getAsJsonObject(group).get(field.getKey());
+          if(!field.getValue().equals(actual))throw new AssertionError(operation+" changed "+group+"."+field.getKey()
+                  +" from expected "+field.getValue()+" to "+actual);
+        }
+        if(!schema.matches(ConfigFileStore.read(new File(configDir,schema.file(group))),group,values))
+          throw new AssertionError(operation+" did not persist expected "+group+" settings");
+      }
+    }
+    private static int changedPresetFields(JsonObject before,JsonObject after) {
+      int count=0;
+      for(String group:PresetSchema.GROUPS) {
+        JsonObject values=after.getAsJsonObject(group);
+        for(Map.Entry<String,JsonElement> field:before.getAsJsonObject(group).entrySet())
+          if(!field.getValue().equals(values.get(field.getKey())))count++;
+      }
+      return count;
+    }
+    private static void verifyPresetUndoPrompt(GuiScreen screen,int fields) {
+      if(!(screen instanceof GuiYesNo))throw new AssertionError("Ordinary preset undo or redo was not confirmed");
+      GuiYesNo prompt=(GuiYesNo)screen;
+      String key="ceqol.presets.undo",detailKey=key+"_detail";
+      String title=net.minecraftforge.fml.relauncher.ReflectionHelper.getPrivateValue(GuiYesNo.class,
+              prompt,"messageLine1","field_146351_f");
+      String detail=net.minecraftforge.fml.relauncher.ReflectionHelper.getPrivateValue(GuiYesNo.class,
+              prompt,"messageLine2","field_146354_r");
+      if(!I18n.format(key).equals(title) || key.equals(title)
+              || !I18n.format(detailKey,fields).equals(detail) || !detail.contains(Integer.toString(fields)))
+        throw new AssertionError("Missing localized ordinary preset confirmation for "+fields+" fields: "+title+" / "+detail);
     }
     private static double tempScale()throws Exception {return Class.forName("dev.rlcraftceaddons.sdtemperaturehud.config.HudConfig").getField("scale").getDouble(null);}
     private static boolean thirstTooltip()throws Exception {return Class.forName("dev.rlcraftceaddons.thirstpreview.ThirstPreviewConfig").getField("showTooltip").getBoolean(null);}
@@ -382,18 +1382,215 @@ public final class TooltipSmoke {
   public static final class HudChecks {
     private static boolean active;private static int frames,stage;private static GuiScreen parent;
     private static Map<String,byte[]> beforeFiles;private static com.google.gson.JsonObject beforeLive;
+    private static com.google.gson.JsonObject beforeLayout, afterProtectionChange;
     static void start(){active=true;stage=0;frames=0;parent=new CEQoLConfigScreen(new GuiMainMenu());Minecraft.getMinecraft().displayGuiScreen(parent);}
-    static Object field(Object target,String name)throws Exception {java.lang.reflect.Field f=target.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(target);}
+    static Object field(Object target, String name) throws Exception {
+      for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
+        java.lang.reflect.Field field;
+        try { field = type.getDeclaredField(name); }
+        catch (NoSuchFieldException missing) { continue; }
+        field.setAccessible(true);
+        return field.get(target);
+      }
+      throw new NoSuchFieldException(name);
+    }
     static HudEditorSession session(GuiScreen screen)throws Exception{return (HudEditorSession)field(screen,"session");}
     static void input(GuiScreen screen,String name,String srg,Class<?>[] types,Object...args)throws Exception {
       java.lang.reflect.Method m;try{m=screen.getClass().getDeclaredMethod(name,types);}catch(NoSuchMethodException e){m=screen.getClass().getDeclaredMethod(srg,types);}m.setAccessible(true);m.invoke(screen,args);
     }
-    static void drag(GuiScreen screen,int panel,int dx,int dy)throws Exception {
+    static HudBounds bounds(GuiScreen screen,int panel)throws Exception {
       java.lang.reflect.Method m=screen.getClass().getDeclaredMethod("boundsFor",int.class);m.setAccessible(true);HudBounds b=(HudBounds)m.invoke(screen,panel);
+      return b;
+    }
+    static void drag(GuiScreen screen,int panel,int dx,int dy)throws Exception {
+      HudBounds b=bounds(screen,panel);
       int x=b.getX()+5,y=b.getY()+Math.min(5,b.getHeight()/2);
       input(screen,"mouseClicked","func_73864_a",new Class[]{int.class,int.class,int.class},x,y,0);
       input(screen,"mouseClickMove","func_146273_a",new Class[]{int.class,int.class,int.class,long.class},x+dx,y+dy,0,100L);
       input(screen,"mouseReleased","func_146286_b",new Class[]{int.class,int.class,int.class},x+dx,y+dy,0);
+    }
+    static void selectPanel(GuiScreen screen,String panel)throws Exception {
+      String key="ceqol.hud.panel."+panel;
+      String label=I18n.format(key);
+      for(GuiButton button:GuiDrive.buttons(screen)) {
+        if(!label.equals(TextFormatting.getTextWithoutFormattingCodes(button.displayString)))continue;
+        if(key.equals(label) || Minecraft.getMinecraft().fontRenderer.getStringWidth(button.displayString)>button.width-8)
+          throw new AssertionError("Missing or clipped panel label "+panel);
+        int x=button.x+button.width/2,y=button.y+button.height/2;
+        input(screen,"mouseClicked","func_73864_a",new Class[]{int.class,int.class,int.class},x,y,0);
+        input(screen,"mouseReleased","func_146286_b",new Class[]{int.class,int.class,int.class},x,y,0);
+        return;
+      }
+      throw new AssertionError("Missing HUD panel selector "+panel);
+    }
+    static void nudge(GuiScreen screen,int panel,int key,int dx,int dy)throws Exception {
+      HudBounds[] before={bounds(screen,0),bounds(screen,1),bounds(screen,2)};
+      input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},'\0',key);
+      for(int i=0;i<before.length;i++) {
+        HudBounds old=before[i];
+        HudBounds expected=i==panel?new HudBounds(old.getX()+dx,old.getY()+dy,old.getWidth(),old.getHeight()):old;
+        if(!expected.equals(bounds(screen,i)))
+          throw new AssertionError("Arrow affected wrong panel, snapped, or moved the wrong distance: "+i+" expected="+expected+" actual="+bounds(screen,i));
+      }
+    }
+    static void historyKey(GuiScreen screen,int key,boolean repeat)throws Exception {
+      java.lang.reflect.Field bufferField=Keyboard.class.getDeclaredField("keyDownBuffer");
+      java.lang.reflect.Field eventField=Keyboard.class.getDeclaredField("current_event");
+      bufferField.setAccessible(true);
+      eventField.setAccessible(true);
+      java.nio.ByteBuffer down=(java.nio.ByteBuffer)bufferField.get(null);
+      Object event=eventField.get(null);
+      java.lang.reflect.Field repeatField=event.getClass().getDeclaredField("repeat");
+      repeatField.setAccessible(true);
+      byte previousControl=down.get(Keyboard.KEY_LCONTROL);
+      boolean previousRepeat=repeatField.getBoolean(event);
+      try {
+        down.put(Keyboard.KEY_LCONTROL,(byte)1);
+        repeatField.setBoolean(event,repeat);
+        input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},'\0',key);
+      } finally {
+        down.put(Keyboard.KEY_LCONTROL,previousControl);
+        repeatField.setBoolean(event,previousRepeat);
+      }
+    }
+    static void checkDraftHistory(GuiScreen screen)throws Exception {
+      HudEditorSession draft=session(screen);
+      HudLayoutState initial=draft.temperature().state(HudPanel.COMPACT);
+      HudLayoutState analysis=draft.temperature().state(HudPanel.ANALYSIS);
+      FishingHudLayout fishing=draft.fishing();
+      drag(screen,0,45,-25);
+      HudLayoutState moved=draft.temperature().state(HudPanel.COMPACT);
+      if(initial.equals(moved))throw new AssertionError("Fixture compact drag did not move");
+      selectPanel(screen,"fishing");
+      input(screen,"scaleSelected","scaleSelected",new Class[]{int.class},120);
+      FishingHudLayout scaled=draft.fishing();
+      if(scaled.equals(fishing))throw new AssertionError("Fixture wheel did not scale");
+      historyKey(screen,Keyboard.KEY_Z,true);
+      if(!scaled.equals(draft.fishing()))throw new AssertionError("Held undo repeated");
+      input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},'\0',Keyboard.KEY_R);
+      if(draft.fishing().scale()!=1)throw new AssertionError("Fixture reset did not reset scale");
+      historyKey(screen,Keyboard.KEY_Z,false);
+      if(!scaled.equals(draft.fishing()))throw new AssertionError("Undo did not restore pre-reset scale");
+      historyKey(screen,Keyboard.KEY_Z,false);
+      if(!fishing.equals(draft.fishing()) || !moved.equals(draft.temperature().state(HudPanel.COMPACT)))
+        throw new AssertionError("Wheel undo changed another panel or failed to restore scale");
+      historyKey(screen,Keyboard.KEY_Y,false);
+      if(!scaled.equals(draft.fishing()))throw new AssertionError("Redo did not rescale");
+      historyKey(screen,Keyboard.KEY_Z,false);
+      nudge(screen,2,Keyboard.KEY_RIGHT,1,0);
+      FishingHudLayout nudged=draft.fishing();
+      historyKey(screen,Keyboard.KEY_Y,false);
+      if(!nudged.equals(draft.fishing()))throw new AssertionError("New edit retained the redo branch");
+      historyKey(screen,Keyboard.KEY_Z,false);
+      historyKey(screen,Keyboard.KEY_Z,false);
+      if(!initial.equals(draft.temperature().state(HudPanel.COMPACT)) || !fishing.equals(draft.fishing()))
+        throw new AssertionError("Draft history did not return to its starting layouts");
+
+      HudBounds b=bounds(screen,0);
+      int x=b.getX()+5,y=b.getY()+Math.min(5,b.getHeight()/2);
+      input(screen,"mouseClicked","func_73864_a",new Class[]{int.class,int.class,int.class},x,y,0);
+      input(screen,"mouseClickMove","func_146273_a",new Class[]{int.class,int.class,int.class,long.class},x+30,y-15,0,100L);
+      input(screen,"mouseClickMove","func_146273_a",new Class[]{int.class,int.class,int.class,long.class},x+45,y-25,0,200L);
+      HudLayoutState resized=draft.temperature().state(HudPanel.COMPACT);
+      if(initial.equals(resized))throw new AssertionError("Fixture partial drag did not move");
+      int width=screen.width,height=screen.height;
+      Minecraft mc=Minecraft.getMinecraft();
+      screen.setWorldAndResolution(mc,256,174);
+      historyKey(screen,Keyboard.KEY_Z,false);
+      if(session(screen)!=draft || !initial.equals(draft.temperature().state(HudPanel.COMPACT)))
+        throw new AssertionError("Resize split or lost the in-flight gesture");
+      historyKey(screen,Keyboard.KEY_Y,false);
+      if(!resized.equals(draft.temperature().state(HudPanel.COMPACT)))
+        throw new AssertionError("Redo did not restore the exact moved layout");
+      screen.setWorldAndResolution(mc,width,height);
+      historyKey(screen,Keyboard.KEY_Z,false);
+      input(screen,"mouseClicked","func_73864_a",new Class[]{int.class,int.class,int.class},x,y,0);
+      input(screen,"mouseClickMove","func_146273_a",new Class[]{int.class,int.class,int.class,long.class},x,y,0,100L);
+      input(screen,"mouseReleased","func_146286_b",new Class[]{int.class,int.class,int.class},x,y,0);
+      historyKey(screen,Keyboard.KEY_Y,false);
+      if(!resized.equals(draft.temperature().state(HudPanel.COMPACT)))
+        throw new AssertionError("Click without movement cleared the redo branch");
+      historyKey(screen,Keyboard.KEY_Z,false);
+      if(!initial.equals(draft.temperature().state(HudPanel.COMPACT)) ||
+          !analysis.equals(draft.temperature().state(HudPanel.ANALYSIS)) || !fishing.equals(draft.fishing()))
+        throw new AssertionError("Undo did not preserve all untouched layouts");
+      unchanged();
+      System.out.println("SMOKE_HUD_DRAFT_HISTORY_PASS keyShortcuts=true multiFrameDrag=true tinyResize=true wheel=true reset=true nudge=true repeatIgnored=true branched=true noOpKeepsRedo=true filesUnchanged=true");
+    }
+    static void checkNamedSelection(GuiScreen screen)throws Exception {
+      HudEditorSession draft=session(screen);
+      Minecraft mc=Minecraft.getMinecraft();
+      int width=screen.width,height=screen.height;
+      HudLayoutState initialCompact=draft.temperature().state(HudPanel.COMPACT);
+      HudLayoutState initialAnalysis=draft.temperature().state(HudPanel.ANALYSIS);
+      FishingHudLayout fish=draft.fishing();
+      screen.setWorldAndResolution(mc,280,180);
+      selectPanel(screen,"analysis");
+      selectPanel(screen,"compact");
+      selectPanel(screen,"fishing");
+      if(session(screen)!=draft || !initialCompact.equals(draft.temperature().state(HudPanel.COMPACT))
+          || !initialAnalysis.equals(draft.temperature().state(HudPanel.ANALYSIS)) || !fish.equals(draft.fishing()))
+        throw new AssertionError("Selector or minimum-size resize changed layout");
+      screen.setWorldAndResolution(mc,width,height);
+      FishingStatusHud.Line line=FishingStatusHud.measure("waiting_bite",screen.width);
+      int fontHeight=mc.fontRenderer.FONT_HEIGHT;
+      int y=screen.height/2;
+      draft.fishing(fish.moveTo(4,y,screen.width,screen.height,line.width,fontHeight));
+      for(HudPanel panel:HudPanel.values()) {
+        int panelWidth=(Integer)field(screen,panel==HudPanel.COMPACT?"cw":"aw");
+        int panelHeight=(Integer)field(screen,panel==HudPanel.COMPACT?"ch":"ah");
+        HudBounds box=draft.temperature().bounds(panel,screen.width,screen.height,panelWidth,panelHeight);
+        draft.temperature().select(panel);
+        draft.temperature().beginDrag(box.getX(),box.getY(),screen.width,screen.height,panelWidth,panelHeight);
+        draft.temperature().dragTo(4,y,screen.width,screen.height,panelWidth,panelHeight);
+        draft.temperature().endDrag();
+      }
+      for(int panel=0;panel<3;panel++) {
+        HudBounds box=bounds(screen,panel);
+        if(box.getX()!=4 || box.getY()!=y)throw new AssertionError("Fixture panels did not overlap");
+      }
+      selectPanel(screen,"fishing");
+      HudBounds original=bounds(screen,2), otherA=bounds(screen,0), otherB=bounds(screen,1);
+      GuiDrive.capture("hud-avoid-before");
+      GuiDrive.click(screen,6);
+      if((Boolean)field(screen,"guides"))throw new AssertionError("Guides still enabled");
+      GuiDrive.click(screen,6);
+      GuiDrive.click(screen,7);
+      HudBounds result=bounds(screen,2);
+      if(!otherA.equals(bounds(screen,0)) || !otherB.equals(bounds(screen,1)))throw new AssertionError("Unselected panels moved");
+      List<HudBounds> blocked=new ArrayList<>(Arrays.asList(otherA,otherB));
+      for(Object area:(List<?>)field(screen,"references"))blocked.add((HudBounds)field(area,"bounds"));
+      for(HudBounds b:blocked) {
+        if(result.getX()<b.getX()+b.getWidth() && b.getX()<result.getX()+result.getWidth() &&
+           result.getY()<b.getY()+b.getHeight() && b.getY()<result.getY()+result.getHeight())
+          throw new AssertionError("Avoidance left an overlap: "+b);
+      }
+      GuiDrive.capture("hud-avoid-moved");
+      GuiDrive.click(screen,8);
+      GuiDrive.capture("hud-avoid-guide");
+      input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},(char)0,Keyboard.KEY_ESCAPE);
+      if(mc.currentScreen!=screen || draft.isClosed() || !result.equals(bounds(screen,2)))throw new AssertionError("Help lost the layout draft");
+      historyKey(screen,Keyboard.KEY_Z,false);
+      if(!original.equals(bounds(screen,2)))throw new AssertionError("Cannot undo avoidance");
+      historyKey(screen,Keyboard.KEY_Y,false);
+      if(!result.equals(bounds(screen,2)))throw new AssertionError("Cannot redo avoidance");
+      historyKey(screen,Keyboard.KEY_Z,false);
+      unchanged();
+      System.out.println("SMOKE_HUD_AVOIDANCE_PASS otherPanelsUnchanged=true undo=true redo=true help=true");
+      selectPanel(screen,"analysis");
+      nudge(screen,1,Keyboard.KEY_RIGHT,1,0);
+      selectPanel(screen,"compact");
+      nudge(screen,0,Keyboard.KEY_DOWN,0,1);
+      selectPanel(screen,"fishing");
+      nudge(screen,2,Keyboard.KEY_UP,0,-1);
+      GuiDrive.capture("hud-named-selection");
+      for(int i=0;i<4;i++)nudge(screen,2,Keyboard.KEY_LEFT,i<3?-1:0,0);
+      selectPanel(screen,"compact");
+      HudBounds compact=bounds(screen,0);
+      for(int i=0;i<compact.getY();i++)nudge(screen,0,Keyboard.KEY_UP,0,-1);
+      nudge(screen,0,Keyboard.KEY_UP,0,0);
+      unchanged();
+      System.out.println("SMOKE_HUD_NAMED_SELECTION_PASS overlappedPanels=true onePixel=true noSnap=true fishingEdge=true temperatureEdge=true minimumSize=true");
     }
     static Map<String,byte[]> files()throws Exception {
       Map<String,byte[]> result=new HashMap<>();for(String name:new String[]{"config/sdtemperaturehud.cfg","config/ceqol.cfg","config/thirstpreview.cfg","options.txt"}) {
@@ -406,26 +1603,48 @@ public final class TooltipSmoke {
       try {
         if(stage==0){GuiDrive.capture("hud-main-entry");GuiDrive.click(screen,8);if(!(mc.currentScreen instanceof UnifiedHudEditor))throw new AssertionError("Unified editor not opened");stage=1;}
         else if(stage==1){
+          if (Boolean.getBoolean("smoke.expectConfigButtons")) GuiDrive.assertStyledButtons(screen);
           GuiDrive.capture("hud-unified-initial");captureBaseline();HudEditorSession draft=session(screen);HudLayoutState initial=draft.temperature().state(HudPanel.COMPACT);
+          if(Boolean.getBoolean("smoke.expectDraftHistory"))checkDraftHistory(screen);
           drag(screen,0,45,-25);if(initial.equals(draft.temperature().state(HudPanel.COMPACT)))throw new AssertionError("Compact mouse drag did not move");
           drag(screen,1,-45,-20);drag(screen,2,70,-35);if(draft.fishing().x()==AutoFishSettings.hudX)throw new AssertionError("Fishing drag did not move");
           unchanged();GuiDrive.capture("hud-unified-draft");int oldW=screen.width,oldH=screen.height;
           HudLayoutState moved=draft.temperature().state(HudPanel.COMPACT);FishingHudLayout fish=draft.fishing();screen.setWorldAndResolution(mc,oldW+40,oldH+20);
           if(session(screen)!=draft || !moved.equals(draft.temperature().state(HudPanel.COMPACT)) || !fish.equals(draft.fishing()))throw new AssertionError("Resize discarded draft");
-          screen.setWorldAndResolution(mc,oldW,oldH);input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},'\0',org.lwjgl.input.Keyboard.KEY_ESCAPE);
+          screen.setWorldAndResolution(mc,oldW,oldH);
+          checkNamedSelection(screen);
+          input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},'\0',Keyboard.KEY_ESCAPE);
           unchanged();if(!draft.isClosed() || mc.currentScreen!=parent)throw new AssertionError("Esc did not discard to parent");
           System.out.println("SMOKE_HUD_CANCEL_RESIZE_PASS mouseDrag=true configUnchanged=true resizeDraftRetained=true escDiscards=true");
           HudConfig.layout.version=0;net.minecraftforge.common.config.ConfigManager.sync("ceqol",net.minecraftforge.common.config.Config.Type.INSTANCE);HudSettings.refreshFromConfig();
           GuiDrive.click(parent,8);stage=2;
         }else if(stage==2){
           captureBaseline();HudEditorSession draft=session(screen);drag(screen,0,55,-25);drag(screen,1,-55,-35);drag(screen,2,85,-45);
+          selectPanel(screen,"compact");nudge(screen,0,Keyboard.KEY_RIGHT,1,0);
+          selectPanel(screen,"analysis");nudge(screen,1,Keyboard.KEY_DOWN,0,1);
+          selectPanel(screen,"fishing");nudge(screen,2,Keyboard.KEY_LEFT,-1,0);
+          if (Boolean.getBoolean("smoke.expectNextSettings")) {
+            HudBounds beforeScale = bounds(screen,2);
+            double oldScale = draft.fishing().scale();
+            for (int i = 0; i < 10; i++) {
+              input(screen,"scaleSelected","scaleSelected",new Class[]{int.class},120);
+            }
+            if (Math.abs(draft.fishing().scale() - oldScale - .5) > .001
+                || bounds(screen,2).getHeight() <= beforeScale.getHeight()) {
+              throw new AssertionError("Fishing did not scale with the selected HUD panel");
+            }
+            unchanged();
+            GuiDrive.capture("hud-fishing-scale");
+            System.out.println("SMOKE_FISHING_SCALE_PASS scale=" + draft.fishing().scale() + " draftOnly=true");
+          }
+          beforeLayout=beforeLive;
           Map<HudPanel,HudLayoutState> expected=draft.temperature().validatedStates(screen.width,screen.height,(Integer)field(screen,"cw"),(Integer)field(screen,"ch"),(Integer)field(screen,"aw"),(Integer)field(screen,"ah"));FishingHudLayout fish=draft.fishing();
           java.lang.reflect.Field serviceField=CEQoL.class.getDeclaredField("presetService");serviceField.setAccessible(true);Object actualService=serviceField.get(null);
           java.nio.file.Path blocked=new File(mc.gameDir,"hud-save-blocked").toPath();java.nio.file.Files.createDirectories(blocked.resolve("ceqol.cfg"));
           try{serviceField.set(null,new PresetService(blocked,()->{}));GuiDrive.click(screen,0);}finally{serviceField.set(null,actualService);}
           if(mc.currentScreen!=screen || draft.isClosed() || !fish.equals(draft.fishing()) || !(Boolean)field(screen,"failed"))throw new AssertionError("Failed save lost editor/draft");unchanged();GuiDrive.capture("hud-save-failure-draft");
           GuiDrive.click(screen,0);if(mc.currentScreen!=parent || !draft.isClosed())throw new AssertionError("Retry did not save/close");
-          if(HudConfig.layout.version!=1 || Math.abs(HudConfig.layout.compactX-expected.get(HudPanel.COMPACT).getNormalizedX())>.00001 || Math.abs(HudConfig.layout.analysisX-expected.get(HudPanel.ANALYSIS).getNormalizedX())>.00001 || AutoFishSettings.hudX!=fish.x() || AutoFishSettings.hudBottom!=fish.bottom())throw new AssertionError("Saved layout mismatch");
+          if(HudConfig.layout.version!=1 || Math.abs(HudConfig.layout.compactX-expected.get(HudPanel.COMPACT).getNormalizedX())>.00001 || Math.abs(HudConfig.layout.analysisX-expected.get(HudPanel.ANALYSIS).getNormalizedX())>.00001 || AutoFishSettings.hudX!=fish.x() || AutoFishSettings.hudBottom!=fish.bottom() || AutoFishSettings.hudScale!=fish.scale())throw new AssertionError("Saved layout mismatch");
           com.google.gson.JsonObject saved=new PresetSchema().capture("all",false);net.minecraftforge.common.config.ConfigManager.sync("ceqol",net.minecraftforge.common.config.Config.Type.INSTANCE);if(!saved.equals(new PresetSchema().capture("all",false)))throw new AssertionError("Normal sync lost layout");
           if(!Arrays.equals(beforeFiles.get("options.txt"),files().get("options.txt")) || !Arrays.equals(beforeFiles.get("config/thirstpreview.cfg"),files().get("config/thirstpreview.cfg")))throw new AssertionError("HUD save changed unrelated files");
           java.nio.file.Files.write(new File(mc.gameDir,"hud-expected.json").toPath(),saved.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -435,9 +1654,64 @@ public final class TooltipSmoke {
           GuiDrive.capture("hud-unified-saved");captureBaseline();HudEditorSession draft=session(screen);drag(screen,2,30,-10);
           MinecraftForge.EVENT_BUS.post(new GuiOpenEvent(new GuiMainMenu()));if(!draft.isClosed())throw new AssertionError("Replacement did not discard");unchanged();mc.displayGuiScreen(parent);
           checkCaches(mc);System.out.println("SMOKE_HUD_LIFECYCLE_PASS replacementDiscards=true");
-          System.out.println("SMOKE_COMPLETE ceqol 1.4.0 HUD cache and existing client integration");active=false;mc.shutdown();
+          int reserve=AutoFishSettings.durabilityReserve;
+          GuiDrive.click(parent,6);GuiScreen fishing=mc.currentScreen;
+          GuiDrive.click(fishing,4);GuiDrive.click(fishing,0);
+          if(mc.currentScreen!=parent || AutoFishSettings.durabilityReserve!=reserve+1)
+            throw new AssertionError("Independent rod protection setting did not save");
+          afterProtectionChange=new PresetSchema().capture("all",false);
+          GuiDrive.click(parent,7);GuiDrive.click(mc.currentScreen,9);
+          if(!(mc.currentScreen instanceof GuiYesNo))throw new AssertionError("Layout undo not confirmed");
+          stage=4;
+        }else if(stage==4){
+          verifyUndoPrompt(screen);
+          GuiDrive.capture("hud-layout-undo-confirm");
+          GuiDrive.click(screen,1);
+          if(!afterProtectionChange.equals(new PresetSchema().capture("all",false)))
+            throw new AssertionError("Cancelled layout undo changed a setting");
+          GuiDrive.click(mc.currentScreen,9);GuiDrive.click(mc.currentScreen,0);
+          com.google.gson.JsonObject expectedUndo=new com.google.gson.JsonParser()
+                  .parse(beforeLayout.toString()).getAsJsonObject();
+          expectedUndo.getAsJsonObject("fishing").add("durabilityReserve",
+                  afterProtectionChange.getAsJsonObject("fishing").get("durabilityReserve"));
+          if(!expectedUndo.equals(new PresetSchema().capture("all",false)))
+            throw new AssertionError("Layout undo did not restore layout while preserving new protection setting");
+          net.minecraftforge.common.config.ConfigManager.sync("ceqol",net.minecraftforge.common.config.Config.Type.INSTANCE);
+          if(!expectedUndo.equals(new PresetSchema().capture("all",false)))
+            throw new AssertionError("Forge sync changed restored settings");
+          GuiDrive.click(mc.currentScreen,9);
+          if(!(mc.currentScreen instanceof GuiYesNo))throw new AssertionError("Layout redo not confirmed");
+          stage=5;
+        }else if(stage==5){
+          verifyUndoPrompt(screen);
+          GuiDrive.capture("hud-layout-redo-confirm");
+          GuiDrive.click(screen,0);
+          if(!afterProtectionChange.equals(new PresetSchema().capture("all",false)))
+            throw new AssertionError("Layout redo did not restore edited positions");
+          GuiDrive.assertManualPresetColors();
+          java.nio.file.Files.write(new File(mc.gameDir,"hud-expected.json").toPath(),
+                  afterProtectionChange.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+          System.out.println("SMOKE_HUD_UNDO_PASS confirmed=true cancelPreserved=true legacyRestored=true newerProtectionPreserved=true redo=true");
+          if (Boolean.getBoolean("smoke.expectPresetHistory")) {
+            java.nio.file.Files.write(new File(mc.gameDir, "history-expected.txt").toPath(),
+                    GuiDrive.historySnapshot(), java.nio.charset.StandardCharsets.UTF_8);
+          }
+          System.out.println("SMOKE_COMPLETE HUD undo and existing client integration");active=false;mc.shutdown();
         }
       }catch(Throwable failure){failure.printStackTrace();System.out.println("SMOKE_FAILED HUD stage="+stage);active=false;mc.shutdown();}
+    }
+    static void verifyUndoPrompt(GuiScreen screen) {
+      String prefix="ceqol.presets.undo_layout";
+      String title=net.minecraftforge.fml.relauncher.ReflectionHelper.getPrivateValue(GuiYesNo.class,
+              (GuiYesNo)screen,"messageLine1","field_146351_f");
+      String detail=net.minecraftforge.fml.relauncher.ReflectionHelper.getPrivateValue(GuiYesNo.class,
+              (GuiYesNo)screen,"messageLine2","field_146354_r");
+      if(!I18n.format(prefix).equals(title) || title.equals(prefix))throw new AssertionError("Missing localized HUD undo title");
+      for(String panel:new String[]{"compact","analysis","fishing"}){
+        String label=I18n.format(prefix+"_"+panel,"_").split("_",2)[0];
+        if(!detail.contains(label))throw new AssertionError("HUD undo prompt omitted "+panel);
+      }
+      if(!detail.contains(I18n.format(prefix+"_legacy")))throw new AssertionError("HUD undo prompt omitted legacy migration");
     }
     static void checkCaches(Minecraft mc)throws Exception {
       TemperatureHudRenderer renderer=new TemperatureHudRenderer(mc);HudSettings settings=HudSettings.current();TemperatureBreakdown b=new TemperatureBreakdown(11,1,-1,2,0,13);
@@ -457,8 +1731,28 @@ public final class TooltipSmoke {
     private int frames;public void drawScreen(int x,int y,float partial){try{
       com.google.gson.JsonObject expected=new com.google.gson.JsonParser().parse(new String(java.nio.file.Files.readAllBytes(new File(mc.gameDir,"hud-expected.json").toPath()),java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
       if(!expected.equals(new PresetSchema().capture("all",false)))throw new AssertionError("HUD layout did not survive restart");
+      GuiDrive.assertManualPresetColors();
+      if (frames == 0 && Boolean.getBoolean("smoke.expectKeyProfiles")) KeyProfileSmoke.checkRestart(mc);
+      if (frames == 0 && Boolean.getBoolean("smoke.expectFeatureSwitches")) {
+        for (Feature feature : Feature.values()) {
+          if (feature.enabled() != (!feature.restart && feature.defaultEnabled)) {
+            throw new AssertionError("Feature setting lost on restart: " + feature.key);
+          }
+        }
+        if (I18n.hasKey("item.elementalend.earth_eye.tooltip") || !I18n.hasKey("ceqol.features.title")) {
+          throw new AssertionError("Disabling supplements did not preserve CE QoL's own language");
+        }
+        System.out.println("SMOKE_FEATURE_RESTART_PASS saved=true supplementalTranslationsAbsent=true");
+      }
+      if (frames == 0 && Boolean.getBoolean("smoke.expectPresetHistory")) {
+        if (!GuiDrive.historySnapshot().equals(java.nio.file.Files.readAllLines(
+                new File(mc.gameDir, "history-expected.txt").toPath(), java.nio.charset.StandardCharsets.UTF_8))) {
+          throw new AssertionError("Preset history changed during restart");
+        }
+        System.out.println("SMOKE_PRESET_HISTORY_RESTART_PASS orderedEntriesAndFieldChanges=true");
+      }
       drawDefaultBackground();drawCenteredString(fontRenderer,"HUD layouts persisted after restart: PASS",width/2,height/2,0x77FF99);
-      if(++frames==12){GuiDrive.capture("hud-restart-persistence");System.out.println("SMOKE_HUD_RESTART_PASS exactAllSettings=true");System.out.println("SMOKE_COMPLETE ceqol 1.4.0 restart persistence");mc.shutdown();}
+      if(++frames==12){GuiDrive.capture("hud-restart-persistence");System.out.println("SMOKE_HUD_RESTART_PASS exactAllSettings=true");System.out.println("SMOKE_COMPLETE HUD restart persistence");mc.shutdown();}
     }catch(Throwable failure){failure.printStackTrace();System.out.println("SMOKE_FAILED HUD restart");mc.shutdown();}}
   }
   public static final class RestartScreen extends GuiScreen {

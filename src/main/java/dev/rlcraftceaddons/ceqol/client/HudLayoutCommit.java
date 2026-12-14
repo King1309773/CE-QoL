@@ -30,6 +30,7 @@ public final class HudLayoutCommit {
         if(fishing!=null) {
             JsonObject values=service.capture("HUD layout","fishing").getAsJsonObject("settings").getAsJsonObject("fishing");
             values.addProperty("hudX",fishing.x());values.addProperty("hudBottom",fishing.bottom());
+            values.addProperty("hudScale",fishing.scale());
             settings.add("fishing",values);
         }
         return doc;

@@ -1,17 +1,28 @@
 package dev.rlcraftceaddons.ceqol;
 
 import com.northwestwind.forgeautofish.AutoFishModule;
+import dev.rlcraftceaddons.ceqol.client.tools.ClientTools;
+import dev.rlcraftceaddons.ceqol.client.tools.ToolSettings;
+import dev.rlcraftceaddons.ceqol.compat.drops.MobDropLookupShortcut;
+import dev.rlcraftceaddons.ceqol.compat.freecam.FreeCamCullingCamera;
+import dev.rlcraftceaddons.ceqol.compat.ime.FullscreenIme;
+import dev.rlcraftceaddons.ceqol.compat.lang.FirstAidHeadLabel;
+import dev.rlcraftceaddons.ceqol.compat.lang.SupplementalChinesePack;
+import dev.rlcraftceaddons.ceqol.config.Feature;
+import dev.rlcraftceaddons.ceqol.config.FeatureConfig;
 import dev.rlcraftceaddons.reforgingquality.ReforgingQuality;
 import dev.rlcraftceaddons.sdtemperaturehud.SDTemperatureHud;
 import dev.rlcraftceaddons.thirstpreview.ThirstPreview;
 import dev.rlcraftceaddons.visualcontrols.VisualControls;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.FMLCommonHandler;
+import net.minecraftforge.fml.common.event.FMLConstructionEvent;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 
 /** The CE QoL features retain their existing resources and settings. */
-@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.4.6",
+@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.5.0",
         acceptedMinecraftVersions = "[1.12.2]", clientSideOnly = true,
         acceptableRemoteVersions = "*",
         dependencies = "required-after:simpledifficulty@[0.3.9,0.4);required-after:qualitytools@[1.0.7_for_1.12.2];after:appleskin;after:controlling",
@@ -24,11 +35,20 @@ public final class CEQoL {
     }
 
     @Mod.EventHandler
+    public void construct(FMLConstructionEvent event) {
+        if (!FMLCommonHandler.instance().getSide().isClient()) return;
+        // Forge refreshes the initial resource packs before sending pre-init.
+        FeatureConfig.get();
+        if (Feature.CHINESE_TRANSLATIONS.enabled()) SupplementalChinesePack.install();
+    }
+
+    @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         if (event.getSide().isClient()) {
             presetService=new dev.rlcraftceaddons.ceqol.presets.PresetService(event.getModConfigurationDirectory().toPath(),
                     new dev.rlcraftceaddons.ceqol.presets.TemperaturePresetBridge());
             new ThirstPreview().preInit(event);
+            ToolSettings.load(event.getModConfigurationDirectory());
             try {dev.rlcraftceaddons.ceqol.config.AutoFishConfig.load(new java.io.File(event.getModConfigurationDirectory(),"ceqol.cfg"));}
             catch(java.io.IOException | RuntimeException failure) {event.getModLog().error("Fishing preferences could not be saved; using current defaults",failure);}
         }
@@ -40,7 +60,12 @@ public final class CEQoL {
         new ReforgingQuality().init(event);
         new VisualControls().init(event);
         new SDTemperatureHud().initialize(event);
+        MobDropLookupShortcut.register();
+        FreeCamCullingCamera.register();
+        FullscreenIme.register();
         AutoFishModule.initialize();
+        ClientTools.register();
+        if (Feature.CHINESE_TRANSLATIONS.enabled()) FirstAidHeadLabel.register();
     }
 
     @Mod.EventHandler

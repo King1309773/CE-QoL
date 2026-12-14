@@ -12,7 +12,8 @@ $taskFixture=[IO.Path]::GetFullPath($FixtureRoot)
 $taskClasses=Join-Path $taskFixture 'classes'
 New-Item -ItemType Directory -Path $taskClasses,(Join-Path $taskFixture 'game\mods') -Force | Out-Null
 $taskCp=$DevelopmentClasses+';'+$MappedForgeJar+';'+(Get-Content -LiteralPath $RuntimeClasspathFile -Raw).Trim()
-& (Join-Path $JavaHome 'bin\javac.exe') -encoding UTF-8 -cp $taskCp -d $taskClasses (Join-Path $PSScriptRoot 'TooltipSmoke.java')
+$sources = @('TooltipSmoke.java', 'KeyChangeSmoke.java', 'KeyProfileSmoke.java', 'PersonalBackupSmoke.java') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+& (Join-Path $JavaHome 'bin\javac.exe') -encoding UTF-8 -cp $taskCp -d $taskClasses $sources
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 $taskDevJar=Join-Path $taskFixture 'harness-dev.jar'
 & (Join-Path $JavaHome 'bin\jar.exe') cf $taskDevJar -C $taskClasses .

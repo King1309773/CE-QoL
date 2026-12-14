@@ -17,6 +17,10 @@ public final class WarningPanelStyle {
         return new WarningPanelStyle(WarningPulse.opacity(level, timeMs, enabled));
     }
 
+    boolean isOpaque() {
+        return opacity == 1.0;
+    }
+
     public int backgroundColor(int baseAlpha, int rgb) {
         return WarningPulse.withOpacity(rgb, baseAlpha, this.opacity);
     }

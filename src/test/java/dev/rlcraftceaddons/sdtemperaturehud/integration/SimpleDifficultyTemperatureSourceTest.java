@@ -1,5 +1,6 @@
 package dev.rlcraftceaddons.sdtemperaturehud.integration;
 
+import dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureBreakdown;
 import dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureSnapshot;
 import java.util.ArrayDeque;
 import java.util.Queue;
@@ -14,8 +15,40 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 public class SimpleDifficultyTemperatureSourceTest {
+    @Test
+    public void breakdownFailureKeepsEachFreshBodyReadingAndRecovers() {
+        RecordingWarnings warnings = new RecordingWarnings();
+        MutableClock clock = new MutableClock();
+        AtomicInteger reads = new AtomicInteger();
+        SimpleDifficultyTemperatureSource source = source(() -> {
+            int index = reads.getAndIncrement();
+            return SimpleDifficultyTemperatureSource.withBreakdown(2 + index, () -> {
+                if (index != 2) {
+                    throw SimpleDifficultyTemperatureSource.DataUnavailableException.missing("modifier unavailable");
+                }
+                return new TemperatureBreakdown(11, 1, -1, 2, 0, 13);
+            });
+        }, clock, warnings);
+
+        assertBodyOnly(source.read(), 2);
+        assertBodyOnly(source.read(), 3);
+        assertEquals(1, warnings.count);
+        TemperatureSnapshot recovered = source.read();
+        assertTrue(recovered.hasBreakdown());
+        assertEquals(13, recovered.getTargetTemperature());
+        assertBodyOnly(source.read(), 5);
+        assertEquals(2, warnings.count);
+    }
+
+    private static void assertBodyOnly(TemperatureSnapshot snapshot, int expectedBody) {
+        assertTrue(snapshot.isAvailable());
+        assertEquals(expectedBody, snapshot.getBodyTemperature());
+        assertFalse(snapshot.hasTargetTemperature());
+        assertFalse(snapshot.hasBreakdown());
+    }
     @Test
     public void expectedDataAbsenceBecomesUnavailableAndIsLoggedWithContext() {
         RecordingWarnings warnings = new RecordingWarnings();

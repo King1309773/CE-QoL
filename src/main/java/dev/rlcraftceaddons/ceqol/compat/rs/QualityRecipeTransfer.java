@@ -1,5 +1,8 @@
 package dev.rlcraftceaddons.ceqol.compat.rs;
 
+import dev.rlcraftceaddons.ceqol.config.Feature;
+import dev.rlcraftceaddons.ceqol.config.FeatureConfig;
+
 import com.raoulvdberge.refinedstorage.api.network.INetwork;
 import com.raoulvdberge.refinedstorage.api.network.grid.GridType;
 import com.raoulvdberge.refinedstorage.api.network.grid.IGridNetworkAware;
@@ -29,6 +32,9 @@ public final class QualityRecipeTransfer {
     // Called only after RS has checked permissions and completed its original transfer.
     public static void fillMissing(IGridNetworkAware grid, EntityPlayer player, ItemStack[][] recipe) {
         if (grid.getGridType() != GridType.CRAFTING) return;
+        // Dedicated servers can run the coremod hook without CE QoL's client pre-init.
+        FeatureConfig.get();
+        if (!Feature.RS_QUALITY_TRANSFER.enabled()) return;
 
         InventoryCrafting matrix = grid.getCraftingMatrix();
         InventoryCrafting preview = null;
@@ -73,10 +79,11 @@ public final class QualityRecipeTransfer {
                                          int slot, ItemStack[] samples) {
         IStackList<ItemStack> storage = network.getItemStorageCache().getList();
         if (!containsIngredientItem(storage, samples)) return ItemStack.EMPTY;
+        boolean untaggedSamples = allSamplesUntagged(samples);
         World world = network.world();
         for (StackListEntry<ItemStack> entry : storage.getStacks()) {
             ItemStack candidate = entry.getStack();
-            if (entry.getCount() <= 0 || !matches(preview, slot, samples, candidate, world)) {
+            if (entry.getCount() <= 0 || !matches(preview, slot, samples, candidate, world, untaggedSamples)) {
                 continue;
             }
 
@@ -99,11 +106,18 @@ public final class QualityRecipeTransfer {
         return false;
     }
 
+    private static boolean allSamplesUntagged(ItemStack[] samples) {
+        for (ItemStack sample : samples) {
+            if (!sample.isEmpty() && sample.hasTagCompound()) return false;
+        }
+        return true;
+    }
+
     private static ItemStack fromInventory(EntityPlayer player, World world, InventoryCrafting preview,
                                            int slot, ItemStack[] samples) {
         for (int index = 0; index < player.inventory.getSizeInventory(); index++) {
             ItemStack candidate = player.inventory.getStackInSlot(index);
-            if (matches(preview, slot, samples, candidate, world)) {
+            if (matches(preview, slot, samples, candidate, world, false)) {
                 return player.inventory.decrStackSize(index, 1);
             }
         }
@@ -111,23 +125,29 @@ public final class QualityRecipeTransfer {
     }
 
     private static boolean matches(InventoryCrafting preview, int slot, ItemStack[] samples,
-                                   ItemStack candidate, World world) {
+                                   ItemStack candidate, World world, boolean untaggedSamples) {
         NBTTagCompound tag = candidate.getTagCompound();
-        if (candidate.isEmpty() || tag == null || !tag.hasKey(QUALITY, 10)) return false;
+        if (candidate.isEmpty() || tag == null) return false;
+        // Every viable candidate has a Quality key. Additional keys cannot match
+        // any of these alternatives, so skip the entire per-sample comparison.
+        if ((untaggedSamples && tag.getSize() > 1) || !tag.hasKey(QUALITY, 10)) return false;
 
         ItemStack normalized = null;
         for (ItemStack sample : samples) {
             if (sample.isEmpty() || sample.getItem() != candidate.getItem()) continue;
 
-            ItemStack comparisonSample = sample;
             NBTTagCompound sampleTag = sample.getTagCompound();
             if (sampleTag != null && sampleTag.hasKey(QUALITY)) {
                 if (!sampleTag.hasKey(QUALITY, 10)
                         || !sampleTag.getCompoundTag(QUALITY).isEmpty()) {
                     continue;
                 }
-                comparisonSample = withoutQuality(sample);
             }
+            // Reject unrelated tags before copying the whole stack (including capabilities).
+            // This does not accept a candidate: retain RS equality and recipe checks below.
+            if (!QualityNbtFilter.mayMatch(sampleTag, tag)) continue;
+            ItemStack comparisonSample = sampleTag != null && sampleTag.hasKey(QUALITY)
+                    ? withoutQuality(sample) : sample;
             if (normalized == null) normalized = withoutQuality(candidate);
 
             int flags = IComparer.COMPARE_NBT;

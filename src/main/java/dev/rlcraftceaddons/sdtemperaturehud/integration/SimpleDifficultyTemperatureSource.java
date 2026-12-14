@@ -41,9 +41,7 @@ public final class SimpleDifficultyTemperatureSource implements TemperatureSourc
             new WarningSink() {
                 @Override
                 public void warn(String context, Throwable cause) {
-                    String message = "SimpleDifficulty temperature data unavailable ("
-                        + context
-                        + "); compact HUD will show --";
+                    String message = "SimpleDifficulty temperature data unavailable (" + context + ")";
                     if (cause == null) {
                         SDTemperatureHud.LOGGER.warn(message);
                     } else {
@@ -83,12 +81,28 @@ public final class SimpleDifficultyTemperatureSource implements TemperatureSourc
             if (this.warningRateLimiter.shouldLog(this.clock.now())) {
                 this.warnings.warn(exception.getContext(), exception.getCause());
             }
-            return TemperatureSnapshot.unavailable();
+            return exception.bodyTemperature == null
+                ? TemperatureSnapshot.unavailable()
+                : TemperatureSnapshot.bodyOnly(exception.bodyTemperature);
+        }
+    }
+
+    static TemperatureSnapshot withBreakdown(int bodyTemperature, BreakdownReader breakdown)
+        throws DataUnavailableException {
+        try {
+            return TemperatureSnapshot.withAnalysis(bodyTemperature, breakdown.read());
+        } catch (DataUnavailableException exception) {
+            throw new DataUnavailableException("analysis: " + exception.getContext(),
+                exception.getCause(), bodyTemperature);
         }
     }
 
     interface SnapshotReader {
         TemperatureSnapshot read() throws DataUnavailableException;
+    }
+
+    interface BreakdownReader {
+        TemperatureBreakdown read() throws DataUnavailableException;
     }
 
     interface Clock {
@@ -101,14 +115,16 @@ public final class SimpleDifficultyTemperatureSource implements TemperatureSourc
 
     static final class DataUnavailableException extends Exception {
         private final String context;
+        private final Integer bodyTemperature;
 
-        private DataUnavailableException(String context, Throwable cause) {
+        private DataUnavailableException(String context, Throwable cause, Integer bodyTemperature) {
             super(context, cause);
             this.context = context;
+            this.bodyTemperature = bodyTemperature;
         }
 
         static DataUnavailableException missing(String context) {
-            return new DataUnavailableException(context, null);
+            return new DataUnavailableException(context, null, null);
         }
 
         String getContext() {
@@ -177,10 +193,7 @@ public final class SimpleDifficultyTemperatureSource implements TemperatureSourc
             int bodyTemperature = TemperatureUtil.clampTemperature(
                 capability.getTemperatureLevel()
             );
-            return TemperatureSnapshot.withAnalysis(
-                bodyTemperature,
-                this.readBreakdown(player)
-            );
+            return withBreakdown(bodyTemperature, () -> this.readBreakdown(player));
         }
 
         private TemperatureBreakdown readBreakdown(EntityPlayerSP player)

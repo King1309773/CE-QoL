@@ -119,6 +119,23 @@ public final class HudEditorModel {
         this.dragOffsetY = 0;
     }
 
+    public void moveBy(int dx, int dy, int screenWidth, int screenHeight, int panelWidth, int panelHeight) {
+        HudLayoutState current = this.state(this.selected);
+        HudBounds position = bounds(this.selected, screenWidth, screenHeight, panelWidth, panelHeight);
+        HudBounds proposed = new HudBounds(position.getX() + dx, position.getY() + dy,
+            position.getWidth(), position.getHeight());
+        HudBounds constrained = HudLayoutMath.toBounds(
+            HudLayoutMath.normalized(proposed, screenWidth, screenHeight, current.getScale()),
+            screenWidth, screenHeight, panelWidth, panelHeight, MINIMUM_VISIBLE_PIXELS);
+        if (position.equals(constrained)) {
+            return;
+        }
+        this.states.put(this.selected, new HudLayoutState(
+            position.getX() == constrained.getX() ? current.getNormalizedX() : (double)constrained.getX() / screenWidth,
+            position.getY() == constrained.getY() ? current.getNormalizedY() : (double)constrained.getY() / screenHeight,
+            current.getScale()));
+    }
+
     void clearTransientState() {
         this.endDrag();
         this.selected = null;

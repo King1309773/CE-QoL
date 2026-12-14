@@ -9,10 +9,10 @@ import com.charles445.simpledifficulty.api.config.IConfigOption;
 import com.charles445.simpledifficulty.api.config.QuickConfig;
 import dev.rlcraftceaddons.sdtemperaturehud.client.HudSettings;
 import dev.rlcraftceaddons.sdtemperaturehud.client.HudVisibility;
+import dev.rlcraftceaddons.ceqol.config.Feature;
 import dev.rlcraftceaddons.sdtemperaturehud.client.TemperatureAnalysisKey;
 import dev.rlcraftceaddons.sdtemperaturehud.client.TemperatureHudRenderer;
 import dev.rlcraftceaddons.sdtemperaturehud.client.WarningSoundController;
-import dev.rlcraftceaddons.sdtemperaturehud.client.editor.GuiHudEditor;
 import dev.rlcraftceaddons.sdtemperaturehud.client.editor.HudEditorLauncher;
 import dev.rlcraftceaddons.sdtemperaturehud.client.editor.HudEditorLifecycleCoordinator;
 import dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureSnapshot;
@@ -21,13 +21,10 @@ import dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureWarning;
 import dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureWarningLevel;
 import dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureChangeTracker;
 import dev.rlcraftceaddons.sdtemperaturehud.config.HudConfig;
-import dev.rlcraftceaddons.sdtemperaturehud.client.config.GuiHudConfig;
-import dev.rlcraftceaddons.sdtemperaturehud.client.config.GuiResetSettings;
-import dev.rlcraftceaddons.sdtemperaturehud.client.config.GuiMapIntegration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.PositionedSoundRecord;
-import net.minecraft.client.gui.GuiGameOver;
+import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.settings.KeyBinding;
@@ -146,10 +143,13 @@ public final class ClientEventHandler {
         boolean analysisVisible = this.analysisKeyState.isVisible(settings.getAnalysisDisplayMode(), this.analysisKey.isKeyDown());
         TemperatureSnapshot snapshot = this.snapshotProvider.getSnapshot();
         if (snapshot != null) {
-            this.renderer.render(event.getResolution(), snapshot, settings, settings.isAnalysisEnabled() && analysisVisible, System.currentTimeMillis());
-            if (HudConfig.changeHintsEnabled && this.minecraft.currentScreen == null) {
+            boolean compact = HudVisibility.showCompact(snapshot, Feature.TEMPERATURE_WARNINGS_ONLY.enabled());
+            boolean analysis = settings.isAnalysisEnabled() && analysisVisible;
+            if (!compact && !analysis) return;
+            this.renderer.render(event.getResolution(), snapshot, settings, analysis, System.currentTimeMillis(), compact);
+            if (compact && HudConfig.changeHintsEnabled && this.minecraft.currentScreen == null) {
                 this.renderer.renderChangeHints(event.getResolution(), snapshot, settings,
-                    settings.isAnalysisEnabled() && analysisVisible,
+                    analysis,
                     this.changeTracker.visible(this.changeClock));
             }
         }
@@ -180,6 +180,7 @@ public final class ClientEventHandler {
         this.editorLifecycle.onScreenReplacement(event.getGui());
         if (event.getGui() instanceof GuiMainMenu) {
             resetAnalysisState(this.analysisKeyState);
+            this.renderer.releaseTextures();
         }
     }
 
@@ -225,6 +226,8 @@ public final class ClientEventHandler {
         boolean hasPlayerController = this.minecraft.playerController != null;
         boolean survivalOrAdventure = hasPlayerController && this.minecraft.playerController.gameIsSurvivalOrAdventure();
         boolean alternateTemperatureEnabled = ClientConfig.instance != null && ClientConfig.instance.getBoolean((IConfigOption)ClientOptions.ALTERNATE_TEMP);
-        return HudVisibility.shouldRender(hasPlayer, hasWorld, hasPlayerController, this.minecraft.gameSettings.hideGUI, survivalOrAdventure, QuickConfig.isTemperatureEnabled(), alternateTemperatureEnabled, this.minecraft.currentScreen instanceof GuiGameOver, this.minecraft.currentScreen instanceof GuiHudEditor || this.minecraft.currentScreen instanceof dev.rlcraftceaddons.ceqol.client.UnifiedHudEditor || this.minecraft.currentScreen instanceof GuiHudConfig || this.minecraft.currentScreen instanceof GuiResetSettings || this.minecraft.currentScreen instanceof GuiMapIntegration);
+        return HudVisibility.shouldRender(hasPlayer, hasWorld, hasPlayerController,
+            minecraft.gameSettings.hideGUI, survivalOrAdventure, QuickConfig.isTemperatureEnabled(),
+            alternateTemperatureEnabled, minecraft.currentScreen != null, minecraft.currentScreen instanceof GuiChat);
     }
 }

@@ -1,0 +1,48 @@
+package dev.rlcraftceaddons.ceqol.client;
+
+import dev.rlcraftceaddons.ceqol.config.Feature;
+import org.junit.Test;
+import static dev.rlcraftceaddons.ceqol.client.FeatureAvailability.State.*;
+import static org.junit.Assert.*;
+
+public class FeatureAvailabilityTest {
+    @Test public void aimingShortcutUsesTheRecipeBrowserAndVisibleMobCategory() {
+        Feature shortcut = Feature.MOB_DROP_LOOKUP_SHORTCUT;
+        assertEquals("HEI / JEI", FeatureAvailability.missing(shortcut, id -> false));
+        assertEquals("JER", FeatureAvailability.missing(shortcut, "jei"::equals));
+        assertEquals("", FeatureAvailability.missing(shortcut, id -> true));
+        assertEquals(JER_HIDDEN, FeatureAvailability.resolve(shortcut,
+                true, true, false, true, true, true));
+        assertEquals(ENABLED, FeatureAvailability.resolve(shortcut,
+                true, true, false, true, true, false));
+    }
+
+    @Test public void dependencyMessageNamesTheActualMissingMod() {
+        assertEquals("HEI / JEI", FeatureAvailability.missing(Feature.LYCANITES_DROPS, id -> false));
+        assertEquals("LootTweaker", FeatureAvailability.missing(Feature.LOOT_TABLE_DROPS,
+                id -> !id.equals("loottweaker")));
+        assertEquals("", FeatureAvailability.missing(Feature.LOOT_TABLE_DROPS, id -> true));
+    }
+
+    @Test public void distinguishesPendingRestartFromEffectiveEnablement() {
+        assertEquals(RESTART_PENDING, FeatureAvailability.resolve(Feature.CHINESE_TRANSLATIONS,
+                true, false, false, false, true, false));
+        assertEquals(DISABLED, FeatureAvailability.resolve(Feature.CHINESE_TRANSLATIONS,
+                false, false, false, false, true, false));
+        assertEquals(ENABLED, FeatureAvailability.resolve(Feature.CHINESE_TRANSLATIONS,
+                true, true, false, false, true, false));
+    }
+
+    @Test public void showsRuntimeRestrictionsWithTheRelevantReason() {
+        assertEquals(MISSING, FeatureAvailability.resolve(Feature.LOOT_TABLE_DROPS,
+                true, true, true, false, true, false));
+        assertEquals(JER_HIDDEN, FeatureAvailability.resolve(Feature.LOOT_TABLE_DROPS,
+                true, true, false, false, true, true));
+        assertEquals(SERVER_CONTROLLED, FeatureAvailability.resolve(Feature.RS_QUALITY_TRANSFER,
+                false, false, false, true, true, false));
+        assertEquals(SINGLEPLAYER, FeatureAvailability.resolve(Feature.QUALITY_PREVIEW,
+                true, true, false, true, true, false));
+        assertEquals(CHINESE_ONLY, FeatureAvailability.resolve(Feature.CHINESE_TRANSLATIONS,
+                true, true, false, false, false, false));
+    }
+}

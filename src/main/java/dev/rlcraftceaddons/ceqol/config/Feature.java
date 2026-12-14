@@ -1,0 +1,41 @@
+package dev.rlcraftceaddons.ceqol.config;
+
+/** Optional CE QoL behavior with defaults for new and existing installations. */
+public enum Feature {
+    QUALITY_PANEL("qualityPanel", false),
+    QUALITY_PREVIEW("qualityPreview", false),
+    SCRIPTED_DROPS("scriptedDrops", true),
+    LYCANITES_DROPS("lycanitesDrops", true),
+    LOOT_TABLE_DROPS("lootTableDrops", true),
+    RS_QUALITY_TRANSFER("rsQualityTransfer", false),
+    CHINESE_TRANSLATIONS("chineseTranslations", true),
+    FISHING_SUMMARY("fishingSummary", false),
+    FISHING_WATER_HINT("fishingWaterHint", false),
+    TEMPERATURE_ITEM_TOOLTIP("temperatureItemTooltip", false),
+    MOB_DROP_LOOKUP_SHORTCUT("mobDropLookupShortcut", false),
+    QUALITY_TARGET_NOTICE("qualityTargetNotice", false),
+    QUALITY_TARGET_PROTECTION("qualityTargetProtection", false, false),
+    FULLSCREEN_IME("fullscreenIme", false, false),
+    TEMPERATURE_WARNINGS_ONLY("temperatureWarningsOnly", false, false),
+    FISHING_ROD_ONLY("fishingRodOnly", false, false);
+
+    public final String key;
+    public final boolean restart;
+    public final boolean defaultEnabled;
+    private volatile boolean enabled;
+
+    Feature(String key, boolean restart) {
+        this(key, restart, true);
+    }
+
+    Feature(String key, boolean restart, boolean defaultEnabled) {
+        this.key = key;
+        this.restart = restart;
+        this.defaultEnabled = defaultEnabled;
+        this.enabled = defaultEnabled;
+    }
+
+    public boolean enabled() { return enabled; }
+
+    void activate(boolean enabled) { this.enabled = enabled; }
+}

@@ -12,7 +12,9 @@ public class XaeroBridgeContractTest {
     @Test public void entryPointRegistersTheControllerAndConfigEntry() throws Exception {
         assertTrue(source("SDTemperatureHud.java").contains("MapIntegrationController"));
         assertTrue(source("client/config/GuiHudConfig.java").contains("GuiMapIntegration"));
-        assertTrue(source("client/ClientEventHandler.java").contains("instanceof GuiMapIntegration"));
+        // The common screen gate now covers map options and all other non-chat screens.
+        assertTrue(source("client/ClientEventHandler.java").contains("minecraft.currentScreen != null, minecraft.currentScreen instanceof GuiChat"));
+        assertTrue(source("client/HudVisibility.java").contains("screenAllowsOverlay(screenOpen, chat)"));
     }
     @Test public void bridgesUseActualMapCallbacksAndDoNotInterceptClicks() throws Exception {
         String mini=source("integration/xaero/XaeroMinimapInfoBridge.java");

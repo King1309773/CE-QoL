@@ -6,8 +6,9 @@ buildscript {
     dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197' }
 }
 apply plugin: 'net.minecraftforge.gradle'
+apply from: 'gradle/check-translations.gradle'
 
-version = '1.4.6'
+version = '1.5.0'
 group = 'dev.rlcraftceaddons'
 archivesBaseName = 'ceqol'
 sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
@@ -21,7 +22,11 @@ repositories {
     mavenCentral()
     flatDir { dirs 'libs' }
 }
+// Signatures only. Forge removes the optional interfaces when their mods are absent.
+sourceSets { optionalApi }
 dependencies {
+    compileOnly sourceSets.optionalApi.output
+    testImplementation sourceSets.optionalApi.output
     minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
     implementation fg.deobf('local:SimpleDifficulty-1.12.2:0.3.9')
     compileOnly files('libs/QualityTools-1.0.7_for_1.12.2.jar')
@@ -50,6 +55,11 @@ processResources {
     inputs.property 'version', project.version
     from(sourceSets.main.resources.srcDirs) { include 'mcmod.info'; expand version: project.version }
     from(sourceSets.main.resources.srcDirs) { exclude 'mcmod.info' }
+    eachFile { entry ->
+        if (entry.path ==~ /assets\/(elementalend|jei|qualitytools|refinedstorage|smoothfont|waila)\/lang\/zh_cn\.lang/) {
+            entry.path = 'ceqol-translations/' + entry.path
+        }
+    }
 }
 jar {
     manifest {

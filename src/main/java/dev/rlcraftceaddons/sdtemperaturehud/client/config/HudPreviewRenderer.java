@@ -55,7 +55,8 @@ final class HudPreviewRenderer {
 
     void drawPreview(SettingsScreenLayout box, int width, int height,
         SettingsWorkingCopy draft, int scene) {
-        int left = box.previewLeft, top = 96, right = left + box.previewWidth, bottom = height - 41;
+        int left = box.previewLeft, top = box.rowY(0), right = left + box.previewWidth, bottom = box.asideBottom;
+        if (bottom <= top || right <= left) return;
         for (int y = top; y < bottom; y += 8)
             for (int x = left; x < right; x += 8)
                 Gui.drawRect(x, y, Math.min(x + 8, right), Math.min(y + 8, bottom),

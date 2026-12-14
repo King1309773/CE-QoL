@@ -16,9 +16,12 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.item.ItemFood;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.client.GuiIngameForge;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -38,6 +41,8 @@ import org.lwjgl.opengl.GL14;
 public final class ClientEvents {
     private final TooltipHydrationRenderer tooltipPreview = new TooltipHydrationRenderer();
     private final GraveStoneBarPreview barPreview = new GraveStoneBarPreview();
+    private final SkillHydration skillHydration = SkillHydration.detect(Minecraft.getMinecraft().gameDir.toPath());
+    private EntityPlayerSP skillHydrationPlayer;
     // LWJGL 2 requires room for sixteen floats even for GL_CURRENT_COLOR.
     private final FloatBuffer savedColor = BufferUtils.createFloatBuffer(16);
     private final DecimalFormat numberFormat =
@@ -71,10 +76,15 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && !Minecraft.getMinecraft().isGamePaused()) {
-            // SimpleDifficulty uses this same counter for its low-thirst shake.
-            updateCounter++;
-        }
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft minecraft = Minecraft.getMinecraft();
+        if (minecraft.isGamePaused()) return;
+        // SimpleDifficulty uses this same counter for its low-thirst shake.
+        updateCounter++;
+        EntityPlayerSP player = minecraft.player;
+        // Only the integrated server is known to use these local CraftTweaker scripts.
+        skillHydrationPlayer = skillHydration != null && ThirstPreviewConfig.showHud && minecraft.isSingleplayer()
+                && player != null && skillHydration.activeFor(player) ? player : null;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
@@ -169,7 +179,17 @@ public final class ClientEvents {
     private ThirstValues heldValues(Minecraft minecraft) {
         return ClientPreviewPolicy.resolveHeld(
                 minecraft.player.isHandActive() ? minecraft.player.getActiveItemStack() : null,
-                minecraft.player.getHeldItemMainhand(), minecraft.player.getHeldItemOffhand(), ThirstValueResolver::resolve);
+                minecraft.player.getHeldItemMainhand(), minecraft.player.getHeldItemOffhand(),
+                minecraft.player == skillHydrationPlayer ? ClientEvents::withSkillHydration : ThirstValueResolver::resolve);
+    }
+
+    private static ThirstValues withSkillHydration(ItemStack stack) {
+        ThirstValues base = ThirstValueResolver.resolve(stack);
+        // CraftTweaker's ItemStack.isFood is also an ItemFood check.
+        if (stack == null || stack.isEmpty() || !(stack.getItem() instanceof ItemFood)) return base;
+        if (base == null) return new ThirstValues(2, 0, 0);
+        return new ThirstValues((int) Math.min(Integer.MAX_VALUE, (long) base.amount + 2),
+                base.saturation, base.dirtyChance);
     }
 
     private float pulse(float partialTicks) {

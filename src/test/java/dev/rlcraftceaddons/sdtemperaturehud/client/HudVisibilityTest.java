@@ -17,7 +17,7 @@ public class HudVisibilityTest {
     }
 
     @Test
-    public void ordinaryScreensAllowTheNormalHud() {
+    public void gameplayAllowsTheNormalHud() {
         assertTrue(HudVisibility.shouldRender(
             true, true, true, false, true, true, true, false, false
         ));
@@ -31,10 +31,26 @@ public class HudVisibilityTest {
     }
 
     @Test
-    public void hudEditorScreenSuppressesTheNormalHud() {
-        assertFalse(HudVisibility.shouldRender(
-            true, true, true, false, true, true, true, false, true
-        ));
+    public void chatPreservesTheHudButMenusAndContainersHideIt() {
+        assertTrue(HudVisibility.shouldRender(true, true, true, false, true, true, true, true, true));
+        assertFalse(HudVisibility.screenAllowsOverlay(true, false));
+        assertTrue(HudVisibility.screenAllowsOverlay(false, false));
+    }
+
+    @Test
+    public void analysisTextureSizeIsBounded() {
+        assertTrue(AnalysisTextLayer.fits(480, 316));
+        assertFalse(AnalysisTextLayer.fits(0, 20));
+        assertFalse(AnalysisTextLayer.fits(2048, 2048));
+        assertFalse(AnalysisTextLayer.fits(Integer.MAX_VALUE, Integer.MAX_VALUE));
+    }
+
+    @Test
+    public void flashingTextUsesLiveColors() {
+        dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureWarningLevel level =
+            dev.rlcraftceaddons.sdtemperaturehud.temperature.TemperatureWarningLevel.CAUTION_COLD;
+        assertFalse(WarningPanelStyle.forLevel(level, 0, true).isOpaque());
+        assertTrue(WarningPanelStyle.forLevel(level, 0, false).isOpaque());
     }
 
     @Test

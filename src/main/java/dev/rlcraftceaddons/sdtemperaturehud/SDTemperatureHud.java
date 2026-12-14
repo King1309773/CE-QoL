@@ -4,6 +4,7 @@
 package dev.rlcraftceaddons.sdtemperaturehud;
 
 import dev.rlcraftceaddons.sdtemperaturehud.client.ClientEventHandler;
+import dev.rlcraftceaddons.sdtemperaturehud.client.ItemTemperatureTooltip;
 import dev.rlcraftceaddons.sdtemperaturehud.client.map.MapIntegrationController;
 import dev.rlcraftceaddons.sdtemperaturehud.client.HudSettings;
 import dev.rlcraftceaddons.sdtemperaturehud.client.TemperatureAnalysisKey;
@@ -47,6 +48,7 @@ public final class SDTemperatureHud {
         KeyBinding analysisKey = TemperatureAnalysisKey.create();
         ClientRegistry.registerKeyBinding((KeyBinding)analysisKey);
         MinecraftForge.EVENT_BUS.register((Object)new ClientEventHandler(minecraft, snapshotProvider, renderer, warningSoundController, analysisKey));
+        MinecraftForge.EVENT_BUS.register(new ItemTemperatureTooltip());
         MinecraftForge.EVENT_BUS.register(new MapIntegrationController(minecraft));
     }
 

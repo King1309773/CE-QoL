@@ -1,0 +1,23 @@
+# SmoothFont 2.1.4
+smoothfont.config.menu.performanceMode=渲染质量
+smoothfont.config.menu.performanceMode.0=质量优先
+smoothfont.config.menu.performanceMode.1=性能优先
+smoothfont.config.menu.runMode.0=启用模组
+smoothfont.config.menu.runMode.1=禁用模组
+smoothfont.config.menu.runMode.2=仅优化
+smoothfont.tooltip.performanceMode=渲染质量\n调整字体渲染的质量和性能。\n§f质量优先§7：启用全部功能，提高显示质量。\n§f性能优先§7：关闭部分功能，提高渲染性能。
+smoothfont.tooltip.runMode=运行模式\n控制 SmoothFont 的字体渲染功能。\n§f启用模组§7：使用 SmoothFont 的字体渲染功能。\n§f禁用模组§7：使用原版字体渲染。\n§f仅优化§7：保留原版显示效果，只启用渲染优化。
+smoothfont.config.font.style=字形样式
+smoothfont.config.font.style.0=常规
+smoothfont.config.font.style.1=粗体
+smoothfont.config.font.style.2=斜体
+smoothfont.config.font.style.3=粗斜体
+smoothfont.tooltip.font.style=字形样式\n为每种选中的字体分别设置粗体、斜体或粗斜体。
+smoothfont.config.font.alignBaseline2.on=基线对齐
+smoothfont.config.font.alignBaseline2.off=顶部对齐
+smoothfont.tooltip.font.fontAlignBaseline2=基线对齐 / 顶部对齐\n选择字体垂直对齐时使用的参考线。\n§f基线对齐§7：按文字基线对齐。\n§f顶部对齐§7：按字体的上沿对齐。\n通常建议用「§f基线对齐§7」。使用 8 或 10 像素等小型点阵字体时，如果不同字体的高度对不上，可试用「§f顶部对齐§7」。
+smoothfont.config.font.fontWidthDefault=默认字宽
+smoothfont.config.font.fontWidthUnicode=Unicode 字宽
+smoothfont.config.font.fontWidth.normal=标准
+smoothfont.tooltip.font.widthFactorDefault=默认字符宽度\n缩窄或加宽 Minecraft 默认字符集的字形。
+smoothfont.tooltip.font.widthFactorUnicode=Unicode 字符宽度\n缩窄或加宽 Unicode 字符集的字形。

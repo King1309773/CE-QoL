@@ -3,6 +3,7 @@ package dev.rlcraftceaddons.ceqol.presets;
 import com.google.gson.*;
 import com.northwestwind.forgeautofish.AutoFishSettings;
 import dev.rlcraftceaddons.sdtemperaturehud.config.HudConfig;
+import dev.rlcraftceaddons.sdtemperaturehud.client.layout.HudLayoutMath;
 import dev.rlcraftceaddons.sdtemperaturehud.client.theme.HexColorParser;
 import dev.rlcraftceaddons.thirstpreview.ThirstPreviewConfig;
 import java.io.IOException;
@@ -39,6 +40,14 @@ public final class PresetSchema {
                 if(setting.type==int.class){setting.min=key.equals("durabilityReserve")?1:0;setting.max=key.equals("durabilityReserve")?100:4096;}
                 fishing.add(setting);
             }
+            Setting fishingScale = new Setting(AutoFishSettings.class.getField("hudScale"),null,1.0,"","fishing");
+            fishingScale.min = HudLayoutMath.MIN_SCALE;
+            fishingScale.max = HudLayoutMath.MAX_SCALE;
+            fishing.add(fishingScale);
+            Setting reelLimit = new Setting(AutoFishSettings.class.getField("confirmedReelLimit"),null,0,"","fishing");
+            reelLimit.min = 0;
+            reelLimit.max = AutoFishSettings.MAX_CONFIRMED_REELS;
+            fishing.add(reelLimit);
         }catch(ReflectiveOperationException e){throw new IllegalStateException("Preset schema does not match this build",e);}
     }
     private void nested(List<Setting> settings,String name,Object defaults)throws ReflectiveOperationException {
@@ -55,22 +64,79 @@ public final class PresetSchema {
         validate(result);return result;
     }
     public void validate(JsonObject data)throws IOException {
+        validate(data,true);
+    }
+    void validateFields(JsonObject data)throws IOException {
+        validate(data,false);
+    }
+    private void validate(JsonObject data,boolean complete)throws IOException {
         if(data.size()==0)throw new IOException("Preset has no settings");
         for(Map.Entry<String,JsonElement> group:data.entrySet()) {
             List<Setting> settings=groups.get(group.getKey());
             if(settings==null || !group.getValue().isJsonObject())throw new IOException("Unknown or malformed group");
             JsonObject values=group.getValue().getAsJsonObject();
-            if(values.size()!=settings.size())throw new IOException("Incomplete or unknown settings");
-            for(Setting s:settings)s.value(values.get(s.key));
+            if(values.size()==0)throw new IOException("Incomplete settings");
+            int known=0;
+            for(Setting s:settings) {
+                if(values.has(s.key)) {s.value(values.get(s.key));known++;}
+                else if(complete && !s.key.equals("hudScale") && !s.key.equals("confirmedReelLimit"))
+                    throw new IOException("Incomplete settings");
+            }
+            if(known!=values.size())throw new IOException("Unknown settings");
         }
     }
     public void applyLive(JsonObject data)throws IOException {
         validate(data);
-        for(Map.Entry<String,JsonElement> group:data.entrySet())for(Setting s:groups.get(group.getKey()))s.set(s.value(group.getValue().getAsJsonObject().get(s.key)));
+        applyFields(data);
+    }
+    void applyFields(JsonObject data)throws IOException {
+        for(Map.Entry<String,JsonElement> group:data.entrySet()) {
+            JsonObject values=group.getValue().getAsJsonObject();
+            for(Setting s:groups.get(group.getKey()))if(values.has(s.key))s.set(s.value(values.get(s.key)));
+        }
+    }
+    JsonObject captureFields(JsonObject shape) {
+        JsonObject result=new JsonObject();
+        for(Map.Entry<String,JsonElement> group:shape.entrySet()) {
+            JsonObject fields=new JsonObject();
+            for(Setting s:groups.get(group.getKey()))if(group.getValue().getAsJsonObject().has(s.key))fields.add(s.key,s.json(s.get()));
+            result.add(group.getKey(),fields);
+        }
+        return result;
     }
     public JsonObject subsetCurrent(JsonObject shape)throws IOException {
-        JsonObject result=new JsonObject();
-        for(Map.Entry<String,JsonElement> group:shape.entrySet())result.add(group.getKey(),capture(group.getKey(),false).get(group.getKey()));
+        JsonObject result=captureFields(shape);
+        validate(result);
+        return result;
+    }
+    JsonObject canonicalSettings(JsonObject data) throws IOException {
+        JsonObject result = new JsonObject();
+        for (String group : GROUPS) {
+            if (!data.has(group)) continue;
+            JsonObject original = data.getAsJsonObject(group);
+            JsonObject values = new JsonObject();
+            for (Setting setting : groups.get(group)) {
+                if (original.has(setting.key)) {
+                    values.add(setting.key, setting.json(setting.value(original.get(setting.key))));
+                }
+            }
+            result.add(group, values);
+        }
+        return result;
+    }
+    List<PresetService.FieldChange> describeChanges(JsonObject before, JsonObject changes) {
+        List<PresetService.FieldChange> result = new ArrayList<>();
+        for (String group : GROUPS) {
+            if (!changes.has(group)) continue;
+            JsonObject oldValues = before.getAsJsonObject(group);
+            JsonObject newValues = changes.getAsJsonObject(group);
+            for (Setting setting : groups.get(group)) {
+                if (!newValues.has(setting.key)) continue;
+                Config.LangKey label = setting.field.getAnnotation(Config.LangKey.class);
+                result.add(new PresetService.FieldChange(group, setting.key, label == null ? null : label.value(),
+                        oldValues.getAsJsonPrimitive(setting.key), newValues.getAsJsonPrimitive(setting.key)));
+            }
+        }
         return result;
     }
     public String file(String group) {
@@ -78,6 +144,7 @@ public final class PresetSchema {
     }
     public void write(Configuration config,String group,JsonObject values)throws IOException {
         for(Setting s:groups.get(group)) {
+            if(!values.has(s.key))continue;
             Object v=s.value(values.get(s.key));Property p;
             if(s.type==boolean.class)p=config.get(s.category,s.configKey,(Boolean)s.def,s.comment);
             else if(s.type==int.class)p=config.get(s.category,s.configKey,((Number)s.def).intValue(),s.comment);
@@ -90,8 +157,8 @@ public final class PresetSchema {
         }
     }
     public boolean matches(Configuration config,String group,JsonObject values) {
-        try {for(Setting s:groups.get(group))if(!config.hasKey(s.category,s.configKey)
-                || !s.matches(config.getCategory(s.category).get(s.configKey),s.value(values.get(s.key))))return false;
+        try {for(Setting s:groups.get(group))if(values.has(s.key) && (!config.hasKey(s.category,s.configKey)
+                || !s.matches(config.getCategory(s.category).get(s.configKey),s.value(values.get(s.key)))))return false;
             return true;
         }catch(IOException|RuntimeException e){return false;}
     }

@@ -1,6 +1,7 @@
 package com.northwestwind.forgeautofish;
 
 import com.northwestwind.forgeautofish.handler.AutoFishHandler;
+import com.northwestwind.forgeautofish.handler.FishingWaterHints;
 import com.northwestwind.forgeautofish.keybind.KeyBinds;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.relauncher.Side;
@@ -17,6 +18,7 @@ public final class AutoFishModule {
         KeyBinds.register();
         AutoFishHandler handler=new AutoFishHandler();
         MinecraftForge.EVENT_BUS.register(handler);
+        MinecraftForge.EVENT_BUS.register(new FishingWaterHints());
         MinecraftForge.EVENT_BUS.register(new dev.rlcraftceaddons.ceqol.client.FishingStatusHud(handler));
         initialized = true;
     }

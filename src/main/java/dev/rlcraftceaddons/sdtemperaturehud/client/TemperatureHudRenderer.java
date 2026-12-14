@@ -27,7 +27,14 @@ import org.lwjgl.opengl.GL11;
 
 public final class TemperatureHudRenderer {
     private static final int PANEL_HEIGHT = 10;
+    private static final Object ANALYSIS_UNAVAILABLE = new Object();
     private final Minecraft minecraft;
+    private final AnalysisTextLayer textLayer = new AnalysisTextLayer();
+
+    void releaseTextures() {
+        textLayer.release();
+    }
+
     private final TextWidthProvider textWidthProvider;
     private final dev.rlcraftceaddons.ceqol.client.PresentationCache<CompactPanel> compactCache = new dev.rlcraftceaddons.ceqol.client.PresentationCache<>();
     private final dev.rlcraftceaddons.ceqol.client.PresentationCache<AnalysisPanel> analysisCache = new dev.rlcraftceaddons.ceqol.client.PresentationCache<>();
@@ -63,25 +70,29 @@ public final class TemperatureHudRenderer {
         boolean analysisVisible,
         long timeMs
     ) {
+        render(resolution, snapshot, settings, analysisVisible, timeMs, true);
+    }
+
+    void render(ScaledResolution resolution, TemperatureSnapshot snapshot, HudSettings settings,
+                boolean analysisVisible, long timeMs, boolean compactVisible) {
         TemperatureWarningLevel warningLevel = warningLevelFor(snapshot);
         WarningPanelStyle style = WarningPanelStyle.forLevel(
             warningLevel,
             timeMs,
             settings.isWarningFlashEnabled()
         );
-        CompactPanel compactPanel = this.measureCompact(snapshot, settings);
         AnalysisPanel analysisPanel = null;
         if (analysisVisible) {
             analysisPanel = this.measureAnalysis(snapshot, settings);
         }
         if (HudVisibility.shouldRenderAnalysis(
             analysisVisible,
-            snapshot.hasBreakdown(),
+            snapshot.isAvailable(),
             analysisPanel != null
         )) {
             this.renderAnalysis(resolution, analysisPanel, settings, style);
         }
-        this.renderCompact(resolution, compactPanel, settings, style);
+        if (compactVisible) this.renderCompact(resolution, measureCompact(snapshot, settings), settings, style);
     }
 
     public CompactPanel measureCompact(TemperatureSnapshot snapshot, HudSettings settings) {
@@ -137,10 +148,17 @@ public final class TemperatureHudRenderer {
         if (snapshot == null) {
             throw new IllegalArgumentException("snapshot must not be null");
         }
-        if (!snapshot.isAvailable() || !snapshot.hasBreakdown()) {
-            return null;
+        if (snapshot.hasBreakdown()) {
+            return this.measureAnalysis(snapshot.getBreakdown(), settings);
         }
-        return this.measureAnalysis(snapshot.getBreakdown(), settings);
+        if (!snapshot.isAvailable() || snapshot.hasTargetTemperature()) return null;
+        return analysisCache.get(ANALYSIS_UNAVAILABLE, settings,
+            dev.rlcraftceaddons.ceqol.client.HudRenderContext.current(minecraft), () -> {
+                String status = I18n.format("sdtemperaturehud.analysis.unavailable");
+                int width = textWidthProvider.width(status);
+                return new AnalysisPanel(status, Collections.emptyList(), TemperatureAnalysisLayout.panelWidth(width),
+                    TemperatureAnalysisLayout.panelHeight(1, false), width);
+            });
     }
 
     public AnalysisPanel measureAnalysis(TemperatureBreakdown breakdown, HudSettings settings) {
@@ -242,51 +260,26 @@ public final class TemperatureHudRenderer {
             panel.height,
             settings
         );
-        FontRenderer font = this.minecraft.fontRenderer;
         boolean blendEnabled = GL11.glIsEnabled(GL11.GL_BLEND);
         GlStateManager.pushMatrix();
         try {
             GlStateManager.translate(transform.x, transform.y, 0.0);
             GlStateManager.scale(transform.scale, transform.scale, 1.0);
             Gui.drawRect(0, 0, panel.width, panel.height, backgroundColor(settings, style));
-            enablePanelBlend();
             HudColorPalette palette = settings.getColorPalette();
-            int lineIndex = 0;
-            if (panel.title != null) {
-                int titleX = (panel.width - panel.titleWidth) / 2;
-                font.drawStringWithShadow(
-                    panel.title,
-                    titleX,
-                    TemperatureAnalysisLayout.lineY(lineIndex),
-                    style.textColor(TemperatureAnalysisPresentation.titleColor(palette))
-                );
-                ++lineIndex;
+            // The target is always the final row. Draw its divider before enabling text blending.
+            if (!panel.rows.isEmpty() && panel.rows.get(panel.rows.size() - 1).target) {
+                int y = TemperatureAnalysisLayout.lineY(panel.rows.size() - (panel.title == null ? 1 : 0));
+                Gui.drawRect(TemperatureAnalysisLayout.labelX(), y,
+                    panel.width - TemperatureAnalysisLayout.HORIZONTAL_PADDING,
+                    y + TemperatureAnalysisLayout.TARGET_GAP - 1, style.textColor(palette.getBorder()));
             }
-            for (AnalysisRow row : panel.rows) {
-                int y = TemperatureAnalysisLayout.lineY(lineIndex);
-                if (row.target) {
-                    y += TemperatureAnalysisLayout.TARGET_GAP;
-                    Gui.drawRect(
-                        TemperatureAnalysisLayout.labelX(),
-                        y - TemperatureAnalysisLayout.TARGET_GAP,
-                        panel.width - TemperatureAnalysisLayout.HORIZONTAL_PADDING,
-                        y - 1,
-                        style.textColor(palette.getBorder())
-                    );
-                }
-                font.drawStringWithShadow(
-                    row.label,
-                    TemperatureAnalysisLayout.labelX(),
-                    y,
-                    style.textColor(palette.getText())
-                );
-                font.drawStringWithShadow(
-                    row.value,
-                    TemperatureAnalysisLayout.valueX(panel.width, row.valueWidth),
-                    y,
-                    style.textColor(row.color)
-                );
-                ++lineIndex;
+            enablePanelBlend();
+            // Editor previews, chat and flashing warnings use the ordinary font path.
+            if (minecraft.currentScreen != null || !style.isOpaque()
+                    || !textLayer.draw(minecraft, panel, resolution.getScaleFactor(),
+                        transform.x, transform.y, transform.scale, () -> drawText(panel, palette, style))) {
+                drawText(panel, palette, style);
             }
         } finally {
             try {
@@ -294,6 +287,24 @@ public final class TemperatureHudRenderer {
             } finally {
                 GlStateManager.popMatrix();
             }
+        }
+    }
+
+    private void drawText(AnalysisPanel panel, HudColorPalette palette, WarningPanelStyle style) {
+        FontRenderer font = minecraft.fontRenderer;
+        int lineIndex = 0;
+        if (panel.title != null) {
+            font.drawStringWithShadow(panel.title, (panel.width - panel.titleWidth) / 2,
+                TemperatureAnalysisLayout.lineY(lineIndex++),
+                style.textColor(TemperatureAnalysisPresentation.titleColor(palette)));
+        }
+        for (AnalysisRow row : panel.rows) {
+            int y = TemperatureAnalysisLayout.lineY(lineIndex++);
+            if (row.target) y += TemperatureAnalysisLayout.TARGET_GAP;
+            font.drawStringWithShadow(row.label, TemperatureAnalysisLayout.labelX(), y,
+                style.textColor(palette.getText()));
+            font.drawStringWithShadow(row.value, TemperatureAnalysisLayout.valueX(panel.width, row.valueWidth), y,
+                style.textColor(row.color));
         }
     }
 

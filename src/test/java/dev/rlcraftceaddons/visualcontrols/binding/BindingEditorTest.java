@@ -12,6 +12,77 @@ import static org.junit.Assert.*;
 public class BindingEditorTest {
     private static final AtomicInteger IDS = new AtomicInteger();
 
+    @Test public void previewUsesForgeContextAndModifierRulesWithoutSavingOrRegisteringKeys() {
+        KeyBinding target = key(19, KeyModifier.NONE);
+        KeyBinding game = key(20, KeyModifier.NONE);
+        KeyBinding control = key(29, KeyModifier.NONE);
+        KeyBinding gui = new KeyBinding("test.editor.gui", KeyConflictContext.GUI, KeyModifier.CONTROL, 20, "category");
+        AtomicInteger saves = new AtomicInteger();
+        BindingEditor editor = new BindingEditor(new KeyBinding[]{target, game, control, gui, null, game}, saves::incrementAndGet);
+        assertEquals(java.util.Arrays.asList(game, control), editor.conflictsFor(target, 20, KeyModifier.CONTROL));
+        assertEquals(19, target.getKeyCode());
+        assertEquals(KeyModifier.NONE, target.getKeyModifier());
+        assertEquals(1, new KeyBindingMap().lookupAll(19).stream().filter(k -> k == target).count());
+        assertFalse(new KeyBindingMap().lookupAll(20).contains(target));
+        assertEquals(0, saves.get());
+        assertFalse(editor.canUndo());
+    }
+
+    @Test public void previewMatchesBothDirectionsOfThePatchedForgePredicate() {
+        KeyBinding target = key(19, KeyModifier.NONE);
+        KeyBinding other = key(20, KeyModifier.NONE);
+        BindingEditor editor = new BindingEditor(new KeyBinding[]{target, other}, () -> fail("preview saved"));
+        for (KeyConflictContext a : KeyConflictContext.values()) for (KeyConflictContext b : KeyConflictContext.values()) {
+            target.setKeyConflictContext(a);
+            other.setKeyConflictContext(b);
+            for (int proposed : new int[]{20, 29, -99, 0}) for (int occupied : new int[]{20, 29, -99, 0}) {
+                for (KeyModifier first : KeyModifier.values()) for (KeyModifier second : KeyModifier.values()) {
+                    other.setKeyModifierAndCode(second, occupied);
+                    boolean predicted = editor.conflictsFor(target, proposed, first).contains(other);
+                    target.setKeyModifierAndCode(proposed == 0 ? KeyModifier.NONE : first, proposed);
+                    boolean actual = proposed != 0 && occupied != 0 && (target.conflicts(other) || other.conflicts(target)
+                        || target.hasKeyCodeModifierConflict(other) || other.hasKeyCodeModifierConflict(target));
+                    assertEquals(actual, predicted);
+                    target.setKeyModifierAndCode(KeyModifier.NONE, 19);
+                }
+            }
+        }
+    }
+
+    @Test public void undoRestoresOneEditAndPreservesUnrelatedChanges() {
+        KeyBinding target = key(19, KeyModifier.CONTROL);
+        KeyBinding other = key(20, KeyModifier.NONE);
+        AtomicInteger saves = new AtomicInteger();
+        BindingEditor editor = new BindingEditor(new KeyBinding[]{target, other}, saves::incrementAndGet);
+        editor.bind(target, -99, KeyModifier.ALT);
+        editor.bind(target, -99, KeyModifier.ALT);
+        other.setKeyModifierAndCode(KeyModifier.SHIFT, 21);
+        assertTrue(editor.canUndo());
+        assertTrue(editor.undo());
+        assertFalse(editor.undo());
+        assertEquals(19, target.getKeyCode());
+        assertEquals(KeyModifier.CONTROL, target.getKeyModifier());
+        assertEquals(21, other.getKeyCode());
+        assertEquals(KeyModifier.SHIFT, other.getKeyModifier());
+        assertEquals(2, saves.get());
+    }
+
+    @Test public void undoDoesNotOverwriteALaterModifierEditOrReplacedBinding() {
+        KeyBinding target = key(19, KeyModifier.NONE);
+        KeyBinding[] bindings = {target};
+        AtomicInteger saves = new AtomicInteger();
+        BindingEditor editor = new BindingEditor(bindings, saves::incrementAndGet);
+        editor.bind(target, 20, KeyModifier.SHIFT);
+        target.setKeyModifierAndCode(KeyModifier.CONTROL, 20);
+        assertFalse(editor.undo());
+        assertEquals(KeyModifier.CONTROL, target.getKeyModifier());
+        editor.bind(target, 21, KeyModifier.ALT);
+        bindings[0] = key(21, KeyModifier.ALT);
+        assertFalse(editor.undo());
+        assertEquals(2, saves.get());
+        assertEquals(21, bindings[0].getKeyCode());
+    }
+
     @Test
     public void bindingUpdatesModifierAndRebuildsGlobalMappingBeforeSaving() {
         KeyBinding binding = key(19, KeyModifier.NONE);

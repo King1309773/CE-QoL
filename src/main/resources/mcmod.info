@@ -2,7 +2,7 @@
   {
     "modid": "ceqol",
     "name": "CE QoL / 便捷增强",
-    "description": "重铸台品质显示、可视化按键、温度 HUD、水滴补水预览、自动钓鱼，以及 RS 合成终端的品质材料兼容。",
+    "description": "在重铸台看品质，用水滴看补水量。可以调整温度 HUD、查看和修改键位，也能自动钓鱼、查怪物掉落，并在 RS 合成终端用带品质的物品取料。",
     "version": "${version}",
     "mcversion": "1.12.2",
     "guiFactory": "dev.rlcraftceaddons.ceqol.client.CEQoLGuiFactory",

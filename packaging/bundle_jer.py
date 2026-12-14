@@ -16,6 +16,7 @@ JER_IGNORED = {
     MANIFEST, METADATA, "pack.mcmeta",
     "META-INF/fml_cache_annotation.json", "META-INF/fml_cache_class_versions.json",
 }
+JER_PATCHED = {"jeresources/util/Font.class", "jeresources/util/FakeMerchant.class"}
 
 
 def read_entries(path):
@@ -36,6 +37,8 @@ def bundle(base, upstream, output):
     if hashlib.sha256(upstream.read_bytes()).hexdigest() != JER_SHA256:
         raise ValueError("Expected the original JER 1.12.2-0.9.2.60 release JAR (CurseForge file 2728585).")
     ceqol = read_entries(base)
+    if any(path.startswith(("luckified/", "org/embeddedt/vintagefix/")) for path in ceqol):
+        raise ValueError("The bundled JAR must not contain optional mod API classes.")
     jer = read_entries(upstream)
     metadata = json.loads(ceqol[METADATA])
     if [mod["modid"] for mod in metadata] != ["ceqol"]:
@@ -51,10 +54,14 @@ def bundle(base, upstream, output):
         raise ValueError("The CE QoL base JAR must include the upstream JER license.")
 
     modules = {name: data for name, data in jer.items() if name not in JER_IGNORED}
-    collisions = ceqol.keys() & modules.keys()
+    missing_patches = JER_PATCHED - (ceqol.keys() & modules.keys())
+    if missing_patches:
+        raise ValueError("Missing bundled JER compatibility patches: " + ", ".join(sorted(missing_patches)))
+    collisions = (ceqol.keys() & modules.keys()) - JER_PATCHED
     if collisions:
         raise ValueError("CE QoL and JER contain overlapping entries: " + ", ".join(sorted(collisions)))
-    ceqol.update(modules)
+    for name, data in modules.items():
+        ceqol.setdefault(name, data)
     ceqol[MANIFEST] = manifest + f"\r\nFMLAT: {JER_AT}\r\n\r\n".encode()
     ceqol[METADATA] = (json.dumps(metadata + json.loads(jer[METADATA]), ensure_ascii=False, indent=2) + "\n").encode()
 

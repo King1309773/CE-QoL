@@ -24,7 +24,9 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.CPacketPlayerTryUseItem;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.TextComponentTranslation;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
@@ -88,6 +90,21 @@ public final class StableFishingSuite {
             Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null; f.tick(10); f.expect(2);
             f.newHook(); f.tick(100); f.expect(2); f.sound(BITE); f.tick(); f.expect(3);
         }});
+        test("new_hook_can_bite_before_the_next_player_tick", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.tick(10);
+            f.expect(2);
+            f.newHook();
+            f.sound(BITE);
+            f.tick();
+            f.expect(3);
+            f.player.field_71104_cf = null;
+            f.toggle();
+            f.summary(0, 2, null, "manual");
+        });
         test("disable_cancels_pending_recast",new Check(){public void run()throws Exception{
             Fixture f=new Fixture(); f.reel(); f.enabled(false); f.tick(); f.player.field_71104_cf=null;
             f.enabled(true); f.tick(30); f.expect(1);
@@ -99,6 +116,69 @@ public final class StableFishingSuite {
             Fixture f=new Fixture(); f.reel(); f.player.held=new ItemStack(new Item()); f.tick();
             f.player.held=new ItemStack(new ItemFishingRod()); f.player.field_71104_cf=null; f.tick(30); f.expect(1);
         }});
+        test("switching_hotbar_slots_between_identical_rods_cancels_queued_bite",()->{
+            Fixture f=new Fixture(); f.sound(BITE); f.swapRod(1); f.tick(); f.expect(0);
+        });
+        test("switching_hotbar_slots_between_identical_rods_cancels_pending_recast",()->{
+            Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null;
+            f.tick(9); f.swapRod(1); f.tick(30); f.expect(1);
+        });
+        test("replacing_identical_rod_in_same_slot_cancels_queued_bite",()->{
+            Fixture f=new Fixture(); f.sound(BITE); f.swapRod(0); f.tick(); f.expect(0);
+        });
+        test("replacing_identical_rod_in_same_slot_cancels_pending_recast",()->{
+            Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null;
+            f.swapRod(0); f.tick(30); f.expect(1);
+        });
+        test("sound_from_old_hook_after_switch_waits_for_manual_cast",()->{
+            Fixture f=new Fixture(); f.tick(); f.swapRod(1); f.sound(BITE); f.tick(); f.expect(0);
+            require("manual_cast".equals(status(f.handler)),"old hook obscures manual cast status");
+            f.manualUse(f.player,EnumHand.MAIN_HAND);
+            f.sound(BITE); f.tick(); f.expect(0);
+            f.player.field_71104_cf=null; f.manualUse(f.player,EnumHand.MAIN_HAND);
+            f.newHook(); f.sound(BITE); f.tick(); f.expect(1);
+        });
+        test("delayed_automatic_hook_after_switch_does_not_arm_replacement",()->{
+            Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null;
+            f.tick(10); f.expect(2); f.swapRod(1); f.tick();
+            f.newHook(); f.sound(BITE); f.tick(); f.expect(2);
+            f.player.field_71104_cf=null;
+            f.manualUse(f.player,EnumHand.OFF_HAND);
+            f.manualUse(new EntityPlayerMP(ID),EnumHand.MAIN_HAND);
+            f.newHook(); f.sound(BITE); f.tick(); f.expect(2);
+        });
+        test("manual_use_during_unconfirmed_recast_cannot_arm_its_hook",()->{
+            Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null;
+            f.tick(10); f.swapRod(1); f.manualUse(f.player,EnumHand.MAIN_HAND);
+            f.newHook(); f.sound(BITE); f.tick(); f.expect(2);
+            f.player.field_71104_cf=null; f.manualUse(f.player,EnumHand.MAIN_HAND);
+            f.newHook(); f.sound(BITE); f.tick(); f.expect(3);
+        });
+        test("manual_cast_after_unconfirmed_recast_timeout_can_rearm",()->{
+            Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null;
+            f.tick(10); f.swapRod(1); f.tick(60); f.expect(2);
+            f.manualUse(f.player,EnumHand.MAIN_HAND);
+            f.newHook(); f.sound(BITE); f.tick(); f.expect(3);
+        });
+        test("reel_durability_sync_with_new_stack_preserves_recast",()->{
+            Fixture f=new Fixture(); f.reel(); f.swapRod(0); f.player.held.damage=1; f.tick();
+            f.player.field_71104_cf=null; f.tick(9); f.expect(2);
+        });
+        test("worn_replacement_after_recast_waits_for_manual_cast",()->{
+            Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null;
+            f.tick(10); f.expect(2);
+            f.swapRod(0); f.player.held.damage=1; f.tick();
+            f.newHook(); f.sound(BITE); f.tick(); f.expect(2);
+        });
+        test("less_worn_replacement_is_not_a_reel_durability_update",()->{
+            Fixture f=new Fixture(); f.player.held.damage=8; f.reel(); f.player.field_71104_cf=null;
+            f.swapRod(0); f.tick(30); f.expect(1);
+        });
+        test("changed_rod_tag_is_not_a_reel_durability_update",()->{
+            Fixture f=new Fixture(); f.reel(); f.player.field_71104_cf=null;
+            f.swapRod(0); f.player.held.damage=1; f.player.held.tag="different";
+            f.tick(30); f.expect(1);
+        });
         test("empty_main_hand_cancels_queued_bite",new Check(){public void run()throws Exception{
             Fixture f=new Fixture(); f.sound(BITE); f.player.held=ItemStack.EMPTY; f.tick(); f.expect(0);
         }});
@@ -181,6 +261,26 @@ public final class StableFishingSuite {
             require("low_durability".equals(status(f.handler)),"missing low durability status");
             f.tick(100);require(f.player.notices==1,"low durability notice repeated");
         });
+        test("fresh_rod_clears_warning_without_restarting_or_changing_summary",()->{
+            Fixture f=new Fixture();f.startSummary();
+            f.player.held.maxDamage=100;f.player.held.damage=90;
+            f.tick(40);
+            require("low_durability".equals(hudStatus(f.handler)), "same low rod lost its warning");
+            f.swapRod(1);f.player.held.maxDamage=100;
+            f.tick();
+            require("off".equals(hudStatus(f.handler)), "new rod inherited old warning");
+            f.sound(BITE); f.tick(200); f.expect(0);
+            require(!f.isEnabled() && f.player.chat.size()==1,"replacement restarted or repeated summary");
+            f.summary(0,0,10,"low_durability");
+        });
+        test("repair_or_putting_rod_away_clears_low_durability",()->{
+            Fixture f=new Fixture(); f.player.held.maxDamage=100; f.player.held.damage=95; f.tick();
+            f.player.held.damage=89; f.tick();
+            require("off".equals(status(f.handler)) && !f.isEnabled(), "repaired rod still shows warning");
+            f.toggle(); f.player.held.damage=90; f.tick();
+            f.player.held = new ItemStack(new Item()); f.tick();
+            require("off".equals(status(f.handler)) && !f.isEnabled(), "warning without held rod");
+        });
         test("damage_during_recast_delay_cancels_recast",()->{
             Fixture f=new Fixture();f.reel();f.player.field_71104_cf=null;
             f.player.held.maxDamage=100;f.player.held.damage=95;f.tick(30);f.expect(1);
@@ -196,6 +296,73 @@ public final class StableFishingSuite {
             Fixture f=new Fixture();f.tick();require("waiting_bite".equals(status(f.handler)),"bite status");
             f.reel();require("recasting".equals(status(f.handler)),"recast status");
             f.player.field_71104_cf=null;f.tick(10);require("waiting_hook".equals(status(f.handler)),"new hook status");
+        });
+        test("cast_cue_waits_for_a_new_live_bobber_and_expires", () -> {
+            Fixture f = new Fixture();
+            f.tick();
+            require("waiting_bite".equals(hudStatus(f.handler)), "an existing bobber showed a cast cue");
+            f.player.field_71104_cf = null;
+            f.tick();
+            f.manualUse(f.player, EnumHand.MAIN_HAND);
+            f.tick();
+            require("manual_cast".equals(hudStatus(f.handler)), "unconfirmed cast showed a cue");
+            EntityFishHook hook = f.newHook();
+            f.tick();
+            require("cast".equals(hudStatus(f.handler)), "observed cast cue missing");
+            f.tick(40);
+            require("waiting_bite".equals(hudStatus(f.handler)), "cast cue was repeatedly refreshed");
+            f.player.field_71104_cf = null;
+            f.tick();
+            f.player.field_71104_cf = hook;
+            f.tick();
+            require("waiting_bite".equals(hudStatus(f.handler)), "the same bobber repeated a cast cue");
+            f.expect(0);
+        });
+        test("bite_cue_only_follows_one_accepted_reel", () -> {
+            Fixture f = new Fixture();
+            f.tick();
+            f.soundAt(BITE, 12, 64, 8);
+            f.tick();
+            require("waiting_bite".equals(hudStatus(f.handler)), "foreign sound showed a bite cue");
+            f.sound(BITE);
+            require("waiting_bite".equals(hudStatus(f.handler)), "queued sound showed a bite before acceptance");
+            f.tick();
+            require("bite".equals(hudStatus(f.handler)), "accepted bite cue missing");
+            require(confirmedReels(f.handler) == 0, "the bite counted as a confirmed reel");
+            for (int tick = 0; tick < 35; tick++) {
+                f.sound(BITE);
+                f.tick();
+            }
+            require("recasting".equals(hudStatus(f.handler)), "duplicate sounds prolonged the bite cue");
+            require(f.player.notices == 0 && f.player.chat.isEmpty(), "cue wrote to the action bar or chat");
+            f.expect(1);
+        });
+        test("new_bobber_combines_the_cast_and_recent_bite_cues", () -> {
+            Fixture f = new Fixture();
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.tick(10);
+            require("bite".equals(hudStatus(f.handler)), "a recast without a new bobber hid the bite");
+            f.newHook();
+            f.tick();
+            require("bite_recast".equals(hudStatus(f.handler)), "rapid recast hid either the bite or the new cast");
+            require(confirmedReels(f.handler) == 1, "reel confirmation count changed");
+            f.tick(40);
+            require("waiting_bite".equals(hudStatus(f.handler)), "combined cue failed to expire");
+            f.expect(2);
+        });
+        test("rod_change_and_protection_take_priority_over_cues", () -> {
+            Fixture f = new Fixture();
+            f.reel();
+            f.swapRod(1);
+            require("manual_cast".equals(hudStatus(f.handler)), "old bite cue masked a changed rod");
+            f.tick();
+            require("manual_cast".equals(hudStatus(f.handler)), "changed rod showed the old cue again");
+            f.player.held.maxDamage = 100;
+            f.player.held.damage = 90;
+            f.tick();
+            require("low_durability".equals(hudStatus(f.handler)), "old cue masked a protection stop");
+            f.expect(1);
         });
         test("disabled_guard_allows_low_durability",()->{
             Fixture f=new Fixture();option("protectRod",false);
@@ -222,13 +389,260 @@ public final class StableFishingSuite {
             f.mc.field_71439_g=null;f.mc.field_71441_e=null;f.mc.connection=null;
             AutoFishHandler.class.getMethod("onClientTick",TickEvent.ClientTickEvent.class)
                     .invoke(f.handler,new TickEvent.ClientTickEvent(TickEvent.Phase.END));
-            for(String name:new String[]{"sessionPlayer","sessionWorld","sessionConnection","pendingBite","processedHook"}) {
-                Field field=AutoFishHandler.class.getDeclaredField(name);
-                field.setAccessible(true);
-                require(field.get(f.handler)==null,"disconnected session retained "+name);
-            }
+            requireCleared(f.handler, "sessionPlayer", "sessionWorld", "sessionConnection");
+            Field cycle = AutoFishHandler.class.getDeclaredField("cycle");
+            cycle.setAccessible(true);
+            requireCleared(cycle.get(f.handler), "pendingBite", "processedHook");
             require(f.isEnabled(),"disconnect changed user's toggle");
             f.expect(1);
+        });
+        test("summary_confirms_a_reel_once_and_starts_fresh_on_enable", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.reel();
+            f.sound(BITE);
+            f.player.field_71104_cf = null;
+            f.tick(10);
+            f.expect(2);
+            f.newHook();
+            f.tick();
+            f.player.held.maxDamage = 100;
+            f.player.held.damage = 4;
+            f.toggle();
+            f.summary(0, 1, 96, "manual");
+            f.toggle();
+            f.toggle();
+            f.summary(1, 0, 96, "manual");
+        });
+        test("summary_does_not_count_a_sound_or_unconfirmed_reel", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.sound(BITE);
+            f.toggle();
+            f.expect(0);
+            f.summary(0, 0, null, "manual");
+            f.toggle();
+            f.reel();
+            f.tick(65);
+            f.player.field_71104_cf = null;
+            f.tick();
+            f.toggle();
+            f.summary(1, 0, null, "manual");
+        });
+        test("summary_excludes_manual_retrieval_and_discarded_cycles", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.reel();
+            f.manualUse(f.player, EnumHand.MAIN_HAND);
+            f.player.field_71104_cf = null;
+            f.tick();
+            f.toggle();
+            f.summary(0, 0, null, "manual");
+            f.toggle();
+            f.newHook();
+            f.sound(BITE);
+            f.tick();
+            f.swapRod(1);
+            f.player.field_71104_cf = null;
+            f.tick();
+            f.toggle();
+            f.summary(1, 0, null, "manual");
+        });
+        test("summary_includes_last_confirmed_reel_before_durability_stop", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.player.held.maxDamage = 100;
+            f.player.held.damage = 89;
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.player.held.damage = 90;
+            f.tick(50);
+            f.expect(1);
+            f.summary(0, 1, 10, "low_durability");
+            require(f.player.chat.size() == 1, "Repeated summary after protection stopped fishing");
+        });
+        test("summary_on_manual_stop_observes_reel_ack_and_handles_no_rod", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.toggle();
+            f.summary(0, 1, null, "manual");
+            f.toggle();
+            f.player.held = ItemStack.EMPTY;
+            f.toggle();
+            TextComponentTranslation summary = f.summary(1, 0, null, "manual");
+            require("ceqol.fishing.summary.no_rod".equals(((TextComponentTranslation) summary.arguments[2]).key),
+                    "Missing no-rod durability indicator");
+        });
+        test("summary_does_not_mix_worlds", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.tick();
+            f.mc.field_71441_e = new WorldClient();
+            f.player.field_70170_p = f.mc.field_71441_e;
+            f.tick();
+            f.toggle();
+            f.summary(0, 0, null, "manual");
+        });
+        test("confirmed_reel_limit_stops_before_next_recast", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            option("confirmedReelLimit", 2);
+            f.reel();
+            f.tick(15);
+            f.expect(1);
+            require(f.isEnabled(), "Unconfirmed reel reached the limit");
+            f.player.field_71104_cf = null;
+            f.tick(10);
+            f.expect(2);
+            require(confirmedReels(f.handler) == 1, "Expected one confirmed automatic reel");
+            f.newHook();
+            f.tick();
+            f.sound(BITE);
+            f.tick();
+            f.expect(3);
+            f.player.field_71104_cf = null;
+            f.tick(35);
+            f.expect(3);
+            require(!f.isEnabled() && "reel_limit".equals(status(f.handler)), "Limit did not stop the session");
+            require(confirmedReels(f.handler) == 2, "Limit status lost the final count");
+            f.summary(0, 2, null, "reel_limit");
+            require(f.player.chat.size() == 1, "Repeated summary after limit stopped fishing");
+            f.toggle();
+            require(f.isEnabled() && confirmedReels(f.handler) == 0, "New session retained the previous count");
+        });
+        test("confirmed_reel_limit_excludes_manual_retrieval", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            option("confirmedReelLimit", 1);
+            f.reel();
+            f.manualUse(f.player, EnumHand.MAIN_HAND);
+            f.player.field_71104_cf = null;
+            f.tick(35);
+            f.expect(1); // Manual takeover also cancels the unsent recast.
+            require(f.isEnabled() && confirmedReels(f.handler) == 0, "Manual retrieval contributed to the limit");
+        });
+        test("manual_retrieval_cancels_queued_bite_and_ignores_late_splash", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            option("confirmedReelLimit", 1);
+            f.sound(BITE);
+            f.manualUse(f.player, EnumHand.MAIN_HAND);
+            f.tick();
+            f.expect(0);
+            f.sound(BITE);
+            f.tick();
+            f.player.field_71104_cf = null;
+            f.tick(65);
+            f.expect(0);
+            require(f.isEnabled() && confirmedReels(f.handler) == 0, "Manual reel counted");
+            f.manualUse(f.player, EnumHand.MAIN_HAND);
+            f.newHook();
+            f.sound(BITE);
+            f.tick();
+            f.expect(1);
+        });
+        test("manual_cast_during_delay_cancels_recast_before_spawn_ack", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.tick(9);
+            f.manualUse(f.player, EnumHand.MAIN_HAND);
+            f.tick(65);
+            f.expect(1);
+            require(confirmedReels(f.handler) == 1, "Manual cast erased the confirmed reel");
+            f.newHook();
+            f.sound(BITE);
+            f.tick();
+            f.expect(2);
+        });
+        test("manual_cast_confirms_previous_reel_before_player_tick", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.manualUse(f.player, EnumHand.MAIN_HAND);
+            f.tick(12);
+            f.expect(1);
+            require(confirmedReels(f.handler) == 1, "Expected exactly one automatic reel");
+        });
+        test("mouse_toggle_is_immediate_and_not_replayed_by_keyboard", () -> {
+            Fixture f = new Fixture();
+            f.reel();
+            KeyBinds.autofish = new KeyBinding();
+            Method mouse = AutoFishHandler.class.getMethod("onMouseInput", InputEvent.MouseInputEvent.class);
+            require(mouse.isAnnotationPresent(net.minecraftforge.fml.common.eventhandler.SubscribeEvent.class),
+                    "Mouse handler not subscribed");
+            KeyBinds.autofish.pressed = true;
+            mouse.invoke(f.handler, new InputEvent.MouseInputEvent());
+            require(!f.isEnabled(), "Mouse press ignored");
+            f.handler.onKeyInput(new InputEvent.KeyInputEvent());
+            f.player.field_71104_cf = null;
+            f.tick(20);
+            f.expect(1);
+            require(!f.isEnabled(), "Keyboard replayed mouse press");
+            KeyBinds.autofish.pressed = true;
+            mouse.invoke(f.handler, new InputEvent.MouseInputEvent());
+            require(f.isEnabled(), "Mouse did not re-enable fishing");
+        });
+        test("durability_guard_precedes_reel_limit", () -> {
+            Fixture f = new Fixture();
+            f.startSummary();
+            option("confirmedReelLimit", 1);
+            f.player.held.maxDamage = 100;
+            f.player.held.damage = 89;
+            f.reel();
+            f.player.field_71104_cf = null;
+            f.player.held.damage = 90;
+            f.tick(35);
+            f.expect(1);
+            require(!f.isEnabled() && "low_durability".equals(status(f.handler)), "Durability protection lost priority");
+            f.summary(0, 1, 10, "low_durability");
+        });
+        test("rod_only_hides_status_without_stopping_or_using_rod", () -> {
+            Fixture f = new Fixture();
+            Class<?> type = Class.forName("dev.rlcraftceaddons.ceqol.config.Feature");
+            Object flag = type.getField("FISHING_ROD_ONLY").get(null);
+            Method activate = type.getDeclaredMethod("activate", boolean.class);
+            activate.setAccessible(true);
+            f.tick();
+            f.player.held = new ItemStack(new Item());
+            f.tick();
+            require("no_rod".equals(hudStatus(f.handler)), "default lost the no-rod reminder");
+            activate.invoke(flag, true);
+            try {
+                require("off".equals(hudStatus(f.handler)) && "no_rod".equals(status(f.handler))
+                        && f.isEnabled(), "rod-only should change the HUD alone");
+                f.player.held = new ItemStack(new ItemFishingRod());
+                f.tick();
+                require("manual_cast".equals(hudStatus(f.handler)), "equipping a rod did not restore the HUD");
+                f.expect(0);
+            } finally {
+                activate.invoke(flag, false);
+            }
+        });
+        test("summary_switch_only_suppresses_chat", () -> {
+            Fixture f = new Fixture();
+            Class<?> type = Class.forName("dev.rlcraftceaddons.ceqol.config.Feature");
+            Object summary = type.getField("FISHING_SUMMARY").get(null);
+            Method activate = type.getDeclaredMethod("activate", boolean.class);
+            activate.setAccessible(true);
+            activate.invoke(summary, false);
+            try {
+                f.startSummary();
+                f.player.held.maxDamage = 100;
+                f.player.held.damage = 90;
+                f.tick();
+                require(!f.isEnabled() && "low_durability".equals(status(f.handler)), "Feature switch suppressed protection");
+                require(f.player.chat.isEmpty() && f.player.notices == 2, "Only the chat summary should be suppressed");
+                f.expect(0);
+            } finally {
+                activate.invoke(summary, true);
+            }
         });
         System.out.println("RESULT passed="+passed+" failed="+failed+" total="+(passed+failed));
         if(failed!=0)System.exit(1);
@@ -239,6 +653,22 @@ public final class StableFishingSuite {
         catch(NoSuchMethodException e){throw new AssertionError("Fishing status is missing",e);}
     }
 
+    private static String hudStatus(AutoFishHandler handler) throws Exception {
+        return (String) AutoFishHandler.class.getMethod("hudStatusKey").invoke(handler);
+    }
+
+    private static long confirmedReels(AutoFishHandler handler) throws Exception {
+        return (Long) AutoFishHandler.class.getMethod("confirmedReels").invoke(handler);
+    }
+
+    private static void requireCleared(Object owner, String... fields) throws Exception {
+        for (String name : fields) {
+            Field field = owner.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            require(field.get(owner) == null, "Disconnected session retained " + name);
+        }
+    }
+
     private static final class Fixture {
         final Minecraft mc=Minecraft.func_71410_x();
         final EntityPlayerSP player=new EntityPlayerSP(ID);
@@ -246,6 +676,7 @@ public final class StableFishingSuite {
         final AutoFishHandler handler=new AutoFishHandler();
         Fixture()throws Exception{
             try {option("protectRod",true);option("durabilityReserve",10);}catch(ClassNotFoundException oldBaseline){}
+            try {option("confirmedReelLimit", 0);} catch (ClassNotFoundException | NoSuchFieldException oldBaseline) { }
             mc.field_71439_g=player;mc.field_71441_e=new WorldClient();mc.connection=connection;
             player.field_70170_p=mc.field_71441_e;player.held=new ItemStack(new ItemFishingRod());
             newHook();enabled(true);
@@ -256,12 +687,45 @@ public final class StableFishingSuite {
             hook.field_70181_x=-0.10;hook.inWater=true;hook.owner=player;
             player.field_71104_cf=hook;return hook;
         }
+        void swapRod(int slot){
+            player.field_71071_by.field_70461_c=slot;
+            player.held=new ItemStack(player.held.item);
+        }
+        void manualUse(EntityPlayer actor,EnumHand hand)throws Exception{
+            Method method;
+            try{method=AutoFishHandler.class.getMethod("onRightClickItem",PlayerInteractEvent.RightClickItem.class);}
+            catch(NoSuchMethodException oldBaseline){return;}
+            method.invoke(handler,new PlayerInteractEvent.RightClickItem(actor,hand));
+        }
         void enabled(boolean value)throws Exception{
             Field f=AutoFishHandler.class.getDeclaredField("autofishenabled");
             f.setAccessible(true);f.setBoolean(handler,value);
         }
         boolean isEnabled()throws Exception{
             Field f=AutoFishHandler.class.getDeclaredField("autofishenabled");f.setAccessible(true);return f.getBoolean(handler);
+        }
+        void startSummary() throws Exception {
+            enabled(false);
+            toggle();
+            require(isEnabled(), "Could not start fishing with the configured key");
+        }
+        void toggle() {
+            KeyBinds.autofish = new KeyBinding();
+            KeyBinds.autofish.pressed = true;
+            handler.onKeyInput(new InputEvent.KeyInputEvent());
+        }
+        TextComponentTranslation summary(int index, int reels, Integer remaining, String reason) {
+            require(player.chat.size() > index, "Missing localized summary in chat");
+            TextComponentTranslation summary = (TextComponentTranslation) player.chat.get(index);
+            require("ceqol.fishing.summary".equals(summary.key), "Unexpected chat key " + summary.key);
+            require(summary.arguments[0].toString().matches("[0-9]{2,}:[0-5][0-9]"), "Invalid duration");
+            require(Integer.toString(reels).equals(summary.arguments[1].toString()), "Wrong confirmed reel count");
+            if (remaining != null) {
+                require(remaining.toString().equals(summary.arguments[2].toString()), "Wrong remaining durability");
+            }
+            TextComponentTranslation actualReason = (TextComponentTranslation) summary.arguments[3];
+            require(("ceqol.fishing.summary.reason." + reason).equals(actualReason.key), "Unexpected stop reason");
+            return summary;
         }
         int count(){return connection.packets.size();}
         void expect(int expected){require(count()==expected,"expected "+expected+" use packets, observed "+count());}

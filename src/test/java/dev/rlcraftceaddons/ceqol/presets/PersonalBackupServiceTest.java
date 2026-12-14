@@ -1,0 +1,504 @@
+package dev.rlcraftceaddons.ceqol.presets;
+
+import com.google.gson.JsonObject;
+import dev.rlcraftceaddons.ceqol.compat.drops.MobDropFavoritesStore;
+import dev.rlcraftceaddons.reforgingquality.SavedReforgeTargets;
+import dev.rlcraftceaddons.thirstpreview.ThirstPreviewConfig;
+import dev.rlcraftceaddons.visualcontrols.binding.BindingEditor;
+import dev.rlcraftceaddons.visualcontrols.binding.BindingProfile;
+import dev.rlcraftceaddons.visualcontrols.binding.BindingProfileStore;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraftforge.client.settings.KeyModifier;
+import net.minecraftforge.fml.relauncher.FMLInjectionData;
+import org.junit.Before;
+import org.junit.After;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static dev.rlcraftceaddons.ceqol.presets.PersonalBackupService.Group.*;
+import static org.junit.Assert.*;
+
+public final class PersonalBackupServiceTest {
+    @Rule public final TemporaryFolder folder = new TemporaryFolder();
+    private boolean oldTooltip;
+    private boolean oldHud;
+    private Path config;
+    private KeyBinding key;
+    private KeyBinding otherKey;
+    private SavedReforgeTargets targets;
+    private PersonalBackupService service;
+    private Field minecraftHome;
+    private Object oldHome;
+
+    @Before public void start() throws ReflectiveOperationException {
+        minecraftHome = FMLInjectionData.class.getDeclaredField("minecraftHome");
+        minecraftHome.setAccessible(true);
+        oldHome = minecraftHome.get(null);
+        minecraftHome.set(null, folder.getRoot());
+        oldTooltip = ThirstPreviewConfig.showTooltip;
+        oldHud = ThirstPreviewConfig.showHud;
+        config = folder.getRoot().toPath();
+        key = new KeyBinding("backup-test.jump", 32, "test");
+        otherKey = new KeyBinding("backup-test.inventory", 18, "test");
+        targets = new SavedReforgeTargets(config.resolve("targets.cfg").toFile());
+        service = newService();
+    }
+
+    @After public void restore() throws IllegalAccessException {
+        ThirstPreviewConfig.showTooltip = oldTooltip;
+        ThirstPreviewConfig.showHud = oldHud;
+        minecraftHome.set(null, oldHome);
+    }
+
+    private PersonalBackupService newService() {
+        return new PersonalBackupService(config, new PresetService(config, () -> {}),
+                new BindingEditor(new KeyBinding[]{key, otherKey}, () -> {}), targets,
+                id -> id.startsWith("minecraft:"));
+    }
+
+    @Test public void restoresFavoriteVariantsAndNamedProfilesWithoutApplyingTheirBindings() throws IOException {
+        BindingProfileStore profiles = new BindingProfileStore(config);
+        Map<String, BindingProfile.Value> saved = new LinkedHashMap<>();
+        saved.put(key.getKeyDescription(), new BindingProfile.Value(52, KeyModifier.NONE));
+        saved.put(otherKey.getKeyDescription(), new BindingProfile.Value(55, KeyModifier.CONTROL));
+        saved.put("backup-test.absent", new BindingProfile.Value(31, KeyModifier.NONE));
+        profiles.save(new BindingProfile("Evening", saved), false);
+        profiles.save(new BindingProfile("Portable", saved), false);
+        String scarlet = "lycanitesmobs:dawon 0 1", azure = "lycanitesmobs:dawon 0 2";
+        writeFavorites(scarlet, azure);
+        Path file = service.exportCurrent();
+        assertTrue(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).contains("Portable"));
+        assertTrue(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).contains(azure));
+        Map<String, BindingProfile.Value> local = new LinkedHashMap<>();
+        local.put(key.getKeyDescription(), new BindingProfile.Value(61, KeyModifier.NONE));
+        local.put(otherKey.getKeyDescription(), new BindingProfile.Value(64, KeyModifier.NONE));
+        Files.delete(profiles.profilesDirectory().resolve("Evening.json"));
+        profiles.save(new BindingProfile("eVeNiNg", local), false);
+        Files.delete(profiles.profilesDirectory().resolve("Portable.json"));
+        writeFavorites("minecraft:zombie -1 -1");
+
+        EnumSet<PersonalBackupService.Group> scope = EnumSet.of(PROFILES, FAVORITES);
+        PersonalBackupService.Snapshot snapshot = service.read(file);
+        PersonalBackupService.ApplyPreview review = service.preview(snapshot, scope);
+        assertEquals(Collections.singletonList("eVeNiNg"), review.profileConflicts);
+        assertEquals(1, review.profileChanges.size());
+        assertEquals(2, review.favoriteChanges.size());
+        assertTrue(review.missingFavorites.contains(azure));
+        assertTrue(review.missingProfileControls.get("Portable").contains("backup-test.absent"));
+        service.apply(review);
+        assertEquals(local, profiles.load("Evening").bindings());
+        assertEquals(saved, profiles.load("Portable").bindings());
+        assertTrue(favoritesText().contains(scarlet));
+        assertTrue(favoritesText().contains(azure));
+        assertTrue(favoritesText().contains("minecraft:zombie -1 -1"));
+        assertEquals(32, key.getKeyCode());
+        service = newService();
+        service.undo(service.previewUndo());
+        assertFalse(profiles.names().contains("Portable"));
+        assertFalse(favoritesText().contains(azure));
+
+        service.apply(service.preview(snapshot, scope, true));
+        Map<String, BindingProfile.Value> later = new LinkedHashMap<>(saved);
+        later.put(key.getKeyDescription(), new BindingProfile.Value(99, KeyModifier.NONE));
+        profiles.save(new BindingProfile("Evening", later), true);
+        profiles.save(new BindingProfile("Portable", later), true);
+        writeFavorites("minecraft:zombie -1 -1", scarlet, azure, "minecraft:skeleton -1 -1");
+        service = newService();
+        service.undo(service.previewUndo());
+        assertEquals(99, profiles.load("Evening").bindings().get(key.getKeyDescription()).keyCode());
+        assertEquals(64, profiles.load("Evening").bindings().get(otherKey.getKeyDescription()).keyCode());
+        assertFalse(profiles.load("Evening").bindings().containsKey("backup-test.absent"));
+        assertEquals(later, profiles.load("Portable").bindings());
+        assertFalse(favoritesText().contains(azure));
+        assertTrue(favoritesText().contains("minecraft:skeleton -1 -1"));
+        assertEquals(18, otherKey.getKeyCode());
+    }
+
+    private void writeFavorites(String... ids) throws IOException {
+        Files.write(config.resolve("ceqol-mob-favorites.cfg"),
+                ("favorites {\n    S:entries <\n        " + String.join("\n        ", ids) + "\n     >\n}\n")
+                        .getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String favoritesText() throws IOException {
+        return new String(Files.readAllBytes(config.resolve("ceqol-mob-favorites.cfg")), StandardCharsets.UTF_8);
+    }
+
+    @Test public void loadsVersionTwoWithoutOfferingAbsentLibraryGroups() throws IOException {
+        Path file = service.exportCurrent();
+        JsonObject legacy = PresetJson.decodeObject(Files.readAllBytes(file), 6, 2 * 1024 * 1024);
+        legacy.addProperty("version", 2);
+        legacy.remove("profiles");
+        legacy.remove("favorites");
+        Files.write(file, PresetJson.encode(legacy));
+        PersonalBackupService.Snapshot snapshot = service.read(file);
+        assertFalse(snapshot.groups().contains(PROFILES));
+        assertFalse(snapshot.groups().contains(FAVORITES));
+        assertEquals(0, service.preview(snapshot, EnumSet.of(PROFILES, FAVORITES)).changeCount());
+    }
+
+    @Test public void readsVersionTwoUndoAndLeavesNewLibrariesAlone() throws IOException {
+        ThirstPreviewConfig.showTooltip = false;
+        Path backup = service.exportCurrent();
+        ThirstPreviewConfig.showTooltip = true;
+        service.apply(service.preview(service.read(backup), EnumSet.of(HYDRATION)));
+        Path checkpoint = config.resolve("ceqol/personal-backup-undo/last.json");
+        JsonObject legacy = PresetJson.decodeObject(Files.readAllBytes(checkpoint), 6, 4 * 1024 * 1024);
+        legacy.addProperty("version", 2);
+        for (String field : Arrays.asList("profiles_before", "profiles_after", "favorites_before", "favorites_after")) {
+            legacy.remove(field);
+        }
+        Files.write(checkpoint, PresetJson.encode(legacy));
+        BindingProfileStore profiles = new BindingProfileStore(config);
+        profiles.save(new BindingProfile("Local", Collections.emptyMap()), false);
+        writeFavorites("minecraft:zombie -1 -1");
+        service = newService();
+        service.undo(service.previewUndo());
+        assertTrue(ThirstPreviewConfig.showTooltip);
+        assertEquals(Collections.singletonList("Local"), profiles.names());
+        assertTrue(favoritesText().contains("minecraft:zombie"));
+    }
+
+    @Test public void tooLargePartialProfileUndoDoesNotBlockOtherGroups() throws IOException {
+        BindingProfileStore profiles = new BindingProfileStore(config);
+        BindingProfile.Value value = new BindingProfile.Value(32, KeyModifier.NONE);
+        BindingProfile imported = new BindingProfile("Large", Collections.singletonMap("from-backup", value));
+        profiles.save(imported, false);
+        writeFavorites("minecraft:zombie -1 -1");
+        Path file = service.exportCurrent();
+        Map<String, BindingProfile.Value> previous = new LinkedHashMap<>();
+        for (int index = 0; index < 4096; index++) previous.put("original." + index, value);
+        profiles.save(new BindingProfile("Large", previous), true);
+        Files.delete(config.resolve("ceqol-mob-favorites.cfg"));
+
+        service.apply(service.preview(service.read(file), EnumSet.of(PROFILES, FAVORITES), true));
+        BindingProfile edited = imported.withBinding("added-later", value);
+        profiles.save(edited, true);
+        PersonalBackupService.UndoPreview undo = service.previewUndo();
+        assertEquals(1, undo.skippedCount);
+        assertEquals(1, undo.changes.changeCount());
+        service.undo(undo);
+        assertEquals(edited, profiles.load("Large"));
+        assertFalse(favoritesText().contains("minecraft:zombie"));
+    }
+
+    @Test public void restoresFullLibrariesWithReviewedConflictsAndPreservesLaterGroupEdits() throws IOException {
+        SavedReforgeTargets.Groups backup = targetGroups("Mining", "quality.fast", "quality.combat", "quality.retired");
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.singletonMap("tools", backup)));
+        Path file = service.exportCurrent();
+        Map<String, List<String>> localEntries = Collections.singletonMap("Mining", Collections.singletonList("quality.local"));
+        SavedReforgeTargets.Groups local = new SavedReforgeTargets.Groups("Mining", localEntries, Collections.emptySet());
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.singletonMap("tools", local)));
+
+        PersonalBackupService.Snapshot snapshot = service.read(file);
+        PersonalBackupService.ApplyPreview keep = service.preview(snapshot, EnumSet.of(TARGETS));
+        assertEquals(1, keep.targetConflicts.size());
+        assertEquals("Mining", keep.targetConflicts.get(0).name);
+        service.apply(keep);
+        assertEquals(Collections.singletonList("quality.local"), targets.load("tools"));
+        assertTrue(targets.library().get("tools").archived.contains("Retired"));
+        service.undo(service.previewUndo());
+        assertEquals(local, targets.library().get("tools"));
+
+        service.apply(service.preview(snapshot, EnumSet.of(TARGETS), true));
+        assertEquals(backup, targets.library().get("tools"));
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.singletonMap("tools",
+                targetGroups("Combat", "quality.fast", "quality.edited", "quality.retired"))));
+        service = newService();
+        service.undo(service.previewUndo());
+        SavedReforgeTargets.Groups remaining = targets.library().get("tools");
+        assertEquals("Combat", remaining.active);
+        assertEquals(Collections.singletonList("quality.local"), remaining.entries.get("Mining"));
+        assertEquals(Collections.singletonList("quality.edited"), remaining.entries.get("Combat"));
+        assertFalse(remaining.entries.containsKey("Retired"));
+    }
+
+    @Test public void undoKeepsAnImportedGroupThatWasSelectedLaterWithoutEditingIt() throws IOException {
+        SavedReforgeTargets.Groups backup = targetGroups("Mining", "quality.fast", "quality.combat", "quality.retired");
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.singletonMap("tools", backup)));
+        Path file = service.exportCurrent();
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.emptyMap()));
+        service.apply(service.preview(service.read(file), EnumSet.of(TARGETS)));
+        SavedReforgeTargets.Groups switched = new SavedReforgeTargets.Groups("Combat", backup.entries, backup.archived);
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.singletonMap("tools", switched)));
+        service.undo(service.previewUndo());
+        SavedReforgeTargets.Groups remaining = targets.library().get("tools");
+        assertEquals("Combat", remaining.active);
+        assertEquals(Collections.singleton("Combat"), remaining.entries.keySet());
+    }
+
+    @Test public void undoReadsMergedLibrariesLargerThanEitherInput() throws IOException {
+        SavedReforgeTargets.Groups saved = libraryWithPrefix("Backup ");
+        SavedReforgeTargets.Groups local = libraryWithPrefix("Local ");
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.singletonMap("tools", saved)));
+        Path file = service.exportCurrent();
+        assertTrue(targets.replaceLibrary(targets.library(), Collections.singletonMap("tools", local)));
+        service.apply(service.preview(service.read(file), EnumSet.of(TARGETS)));
+        assertEquals(260, targets.library().get("tools").entries.size());
+        service = newService();
+        service.undo(service.previewUndo());
+        assertEquals(local, targets.library().get("tools"));
+    }
+
+    @Test public void readsADurableCheckpointWrittenByThePreviousRelease() throws IOException {
+        JsonObject checkpoint = new JsonObject();
+        checkpoint.addProperty("format", "ceqol-personal-restore-undo");
+        checkpoint.addProperty("version", 1);
+        JsonObject keys = BindingProfileStore.document(new BindingProfile("No changes", Collections.emptyMap()));
+        checkpoint.add("keys_before", keys);
+        checkpoint.add("keys_after", keys);
+        checkpoint.add("targets_before", legacyTargets("quality.before"));
+        checkpoint.add("targets_after", legacyTargets("quality.applied"));
+        JsonObject groups = new JsonObject();
+        groups.addProperty("tools", "");
+        checkpoint.add("target_groups", groups);
+        Path file = config.resolve("ceqol/personal-backup-undo/last.json");
+        Files.createDirectories(file.getParent());
+        Files.write(file, PresetJson.encode(checkpoint));
+        targets.save("tools", Collections.singletonList("quality.applied"));
+        service.undo(service.previewUndo());
+        assertEquals(Collections.singletonList("quality.before"), targets.load("tools"));
+        assertFalse(Files.exists(file));
+    }
+
+    private static JsonObject legacyTargets(String id) {
+        JsonObject values = new JsonObject();
+        values.addProperty(id, true);
+        JsonObject data = new JsonObject();
+        data.add("tools", values);
+        return data;
+    }
+
+    private static SavedReforgeTargets.Groups libraryWithPrefix(String prefix) {
+        Map<String, List<String>> entries = new LinkedHashMap<>();
+        for (int i = 0; i < 130; i++) entries.put(prefix + i, Collections.singletonList("quality.test"));
+        return new SavedReforgeTargets.Groups(prefix + "0", entries, Collections.emptySet());
+    }
+
+    private static SavedReforgeTargets.Groups targetGroups(String active, String mining, String combat, String retired) {
+        Map<String, List<String>> entries = new LinkedHashMap<>();
+        entries.put("Mining", Collections.singletonList(mining));
+        entries.put("Combat", Collections.singletonList(combat));
+        entries.put("Retired", Collections.singletonList(retired));
+        return new SavedReforgeTargets.Groups(active, entries, Collections.singleton("Retired"));
+    }
+
+    @Test public void restoresOnlyEligibleValuesFromTheLastBackupAcrossNewServiceInstances() throws IOException {
+        ThirstPreviewConfig.showTooltip = false;
+        ThirstPreviewConfig.showHud = true;
+        targets.save("tools", Collections.singletonList("quality.backup"));
+        targets.save("bows", Collections.singletonList("quality.backup.bow"));
+        Path backup = service.exportCurrent();
+
+        ThirstPreviewConfig.showTooltip = true;
+        key.setKeyModifierAndCode(KeyModifier.SHIFT, 37);
+        otherKey.setKeyModifierAndCode(KeyModifier.CONTROL, 43);
+        assertTrue(targets.replace(targets.snapshot(), Collections.singletonMap("tools",
+                Collections.singletonList("quality.before"))));
+        service.apply(service.preview(service.read(backup), EnumSet.of(HYDRATION, KEYS, TARGETS), true));
+
+        ThirstPreviewConfig.showHud = false;
+        otherKey.setKeyModifierAndCode(KeyModifier.ALT, 44);
+        targets.save("tools", Collections.singletonList("quality.later"));
+        service = newService();
+        PersonalBackupService.UndoPreview undo = service.previewUndo();
+        assertNotNull(undo);
+        assertEquals(3, undo.changes.changeCount());
+        assertEquals(2, undo.skippedCount);
+        service.undo(undo);
+
+        assertTrue(ThirstPreviewConfig.showTooltip);
+        assertFalse(ThirstPreviewConfig.showHud);
+        assertEquals(37, key.getKeyCode());
+        assertEquals(KeyModifier.SHIFT, key.getKeyModifier());
+        assertEquals(44, otherKey.getKeyCode());
+        assertEquals(KeyModifier.ALT, otherKey.getKeyModifier());
+        assertEquals(Collections.singletonList("quality.later"), targets.load("tools"));
+        assertFalse(targets.snapshot().containsKey("bows"));
+        assertNull(newService().previewUndo());
+    }
+
+    @Test public void undoRejectsAStaleConfirmationAndKeepsTheCheckpoint() throws IOException {
+        ThirstPreviewConfig.showTooltip = false;
+        Path backup = service.exportCurrent();
+        ThirstPreviewConfig.showTooltip = true;
+        key.setKeyModifierAndCode(KeyModifier.SHIFT, 42);
+        service.apply(service.preview(service.read(backup), EnumSet.of(HYDRATION, KEYS)));
+        PersonalBackupService.UndoPreview review = service.previewUndo();
+        ThirstPreviewConfig.showTooltip = true;
+        try {
+            service.undo(review);
+            fail("Expected stale undo confirmation");
+        } catch (PersonalBackupService.StaleBackupException expected) {
+            assertEquals(0, expected.getSuppressed().length);
+        }
+        assertEquals(32, key.getKeyCode());
+        PersonalBackupService.UndoPreview refreshed = newService().previewUndo();
+        assertEquals(1, refreshed.changes.changeCount());
+        assertEquals(1, refreshed.skippedCount);
+    }
+
+    @Test public void undoPreservesLaterNamedGroupEvenWhenItHasIdenticalTargets() throws Exception {
+        List<String> restored = Collections.singletonList("quality.backup");
+        List<String> original = Collections.singletonList("quality.before");
+        Method saveNamed = SavedReforgeTargets.class.getDeclaredMethod("saveNamed", String.class, String.class, List.class);
+        Method activate = SavedReforgeTargets.class.getDeclaredMethod("activate", String.class, String.class);
+        saveNamed.setAccessible(true);
+        activate.setAccessible(true);
+        assertEquals(Boolean.TRUE, saveNamed.invoke(targets, "tools", "Other group", restored));
+        Path backup = service.exportCurrent();
+        JsonObject legacy = PresetJson.decodeObject(Files.readAllBytes(backup), 6,
+                2 * 1024 * 1024);
+        legacy.addProperty("version", 1);
+        legacy.remove("profiles");
+        legacy.remove("favorites");
+        legacy.add("targets", legacyTargets(restored.get(0)));
+        Files.write(backup, PresetJson.encode(legacy));
+        assertEquals(Boolean.TRUE, saveNamed.invoke(targets, "tools", "Current group", original));
+        service.apply(service.preview(service.read(backup), EnumSet.of(TARGETS)));
+        assertEquals("Current group", targets.activeGroupNames().get("tools"));
+        assertEquals(restored, targets.load("tools"));
+
+        PersonalBackupService.UndoPreview oldPreview = service.previewUndo();
+        assertEquals(1, oldPreview.changes.changeCount());
+        assertEquals(Boolean.TRUE, activate.invoke(targets, "tools", "Other group"));
+        try {
+            service.undo(oldPreview);
+            fail("Expected changed active group to invalidate undo");
+        } catch (PersonalBackupService.StaleBackupException expected) {
+            assertEquals(0, expected.getSuppressed().length);
+        }
+        PersonalBackupService.UndoPreview freshPreview = newService().previewUndo();
+        assertEquals(0, freshPreview.changes.changeCount());
+        assertEquals(1, freshPreview.skippedCount);
+        assertEquals("Other group", targets.activeGroupNames().get("tools"));
+        assertEquals(restored, targets.load("tools"));
+
+        assertEquals(Boolean.TRUE, activate.invoke(targets, "tools", "Current group"));
+        service.undo(service.previewUndo());
+        assertEquals("Current group", targets.activeGroupNames().get("tools"));
+        assertEquals(original, targets.load("tools"));
+        assertEquals(Boolean.TRUE, activate.invoke(targets, "tools", "Other group"));
+        assertEquals(restored, targets.load("tools"));
+    }
+
+    @Test public void noOpAndFailedRestoresKeepPriorSuccessfulUndo() throws IOException {
+        ThirstPreviewConfig.showTooltip = false;
+        ThirstPreviewConfig.showHud = true;
+        Path backup = service.exportCurrent();
+        ThirstPreviewConfig.showTooltip = true;
+        service.apply(service.preview(service.read(backup), EnumSet.of(HYDRATION)));
+        service.apply(service.preview(service.read(backup), EnumSet.of(HYDRATION)));
+        assertEquals(1, service.previewUndo().changes.changeCount());
+
+        ThirstPreviewConfig.showHud = false;
+        PersonalBackupService.ApplyPreview stale = service.preview(service.read(backup), EnumSet.of(HYDRATION));
+        ThirstPreviewConfig.showHud = true;
+        try {
+            service.apply(stale);
+            fail("Expected stale restore confirmation");
+        } catch (PersonalBackupService.StaleBackupException expected) {
+            assertEquals(0, expected.getSuppressed().length);
+        }
+        PersonalBackupService.UndoPreview undo = service.previewUndo();
+        assertEquals(1, undo.changes.changeCount());
+        service.undo(undo);
+        assertTrue(ThirstPreviewConfig.showTooltip);
+    }
+
+    @Test public void appliesOnlySelectedGroupsAndKeepsOtherPools() throws IOException {
+        ThirstPreviewConfig.showTooltip = false;
+        targets.save("tools", Arrays.asList("quality.legendary.name", "quality.epic.name"));
+        Path backup = service.exportCurrent();
+        ThirstPreviewConfig.showTooltip = true;
+        key.setKeyModifierAndCode(KeyModifier.SHIFT, 42);
+        targets.save("tools", Collections.singletonList("quality.other.name"));
+        targets.save("bows", Collections.singletonList("quality.bow.name"));
+
+        PersonalBackupService.ApplyPreview plan = service.preview(service.read(backup), EnumSet.of(KEYS, TARGETS), true);
+        assertNull(plan.settings);
+        assertEquals(1, plan.bindings.changes.size());
+        assertEquals(1, plan.targets.size());
+        service.apply(plan);
+        assertEquals(32, key.getKeyCode());
+        assertEquals(KeyModifier.NONE, key.getKeyModifier());
+        assertEquals(Arrays.asList("quality.legendary.name", "quality.epic.name"), targets.load("tools"));
+        assertEquals(Collections.singletonList("quality.bow.name"), targets.load("bows"));
+        assertTrue(ThirstPreviewConfig.showTooltip);
+        PersonalBackupService.ApplyPreview hydration = service.preview(service.read(backup), EnumSet.of(HYDRATION));
+        assertEquals(1, hydration.settings.changes().size());
+        service.apply(hydration);
+        assertFalse(ThirstPreviewConfig.showTooltip);
+    }
+
+    @Test public void stalePresetRollsBackEarlierChanges() throws IOException {
+        ThirstPreviewConfig.showTooltip = false;
+        targets.save("tools", Collections.singletonList("quality.legendary.name"));
+        Path backup = service.exportCurrent();
+        ThirstPreviewConfig.showTooltip = true;
+        key.setKeyModifierAndCode(KeyModifier.SHIFT, 43);
+        targets.save("tools", Collections.singletonList("quality.other.name"));
+        PersonalBackupService.ApplyPreview plan = service.preview(service.read(backup),
+                EnumSet.of(HYDRATION, KEYS, TARGETS), true);
+        ThirstPreviewConfig.showTooltip = false;
+
+        try {
+            service.apply(plan);
+            fail("Expected a stale review");
+        } catch (PersonalBackupService.StaleBackupException expected) {
+            assertEquals(0, expected.getSuppressed().length);
+        }
+        assertEquals(43, key.getKeyCode());
+        assertEquals(KeyModifier.SHIFT, key.getKeyModifier());
+        assertEquals(Collections.singletonList("quality.other.name"), targets.load("tools"));
+    }
+
+    @Test public void stalePresetRollsBackBothPortableLibraries() throws IOException {
+        BindingProfileStore profiles = new BindingProfileStore(config);
+        MobDropFavoritesStore favorites = new MobDropFavoritesStore(config.resolve(MobDropFavoritesStore.FILE_NAME).toFile());
+        profiles.save(new BindingProfile("Imported", Collections.emptyMap()), false);
+        writeFavorites("minecraft:zombie -1 -1");
+        ThirstPreviewConfig.showTooltip = false;
+        Path file = service.exportCurrent();
+        assertTrue(profiles.replaceLibrary(profiles.library(), Collections.emptyMap()));
+        assertTrue(favorites.replacePortableEntries(favorites.portableEntries(), Collections.emptyList()));
+        ThirstPreviewConfig.showTooltip = true;
+        PersonalBackupService.ApplyPreview review = service.preview(service.read(file), EnumSet.of(HYDRATION, PROFILES, FAVORITES));
+        ThirstPreviewConfig.showTooltip = false;
+        try {
+            service.apply(review);
+            fail("Expected stale restore confirmation");
+        } catch (PersonalBackupService.StaleBackupException expected) {
+            assertEquals(0, expected.getSuppressed().length);
+        }
+        assertTrue(profiles.names().isEmpty());
+        assertTrue(favorites.portableEntries().isEmpty());
+        assertFalse(service.hasUndo());
+    }
+
+    @Test public void rejectsDuplicateEnvelopeKeys() throws IOException {
+        Path backup = service.exportCurrent();
+        String valid = new String(Files.readAllBytes(backup), StandardCharsets.UTF_8);
+        Files.write(backup, valid.replaceFirst("\\{", "{\"version\": 1,").getBytes(StandardCharsets.UTF_8));
+        try {
+            service.read(backup);
+            fail("Expected duplicate JSON key rejection");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Duplicate"));
+        }
+    }
+}

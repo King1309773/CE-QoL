@@ -1,0 +1,27 @@
+# More Refined Storage 2.3.2
+key.refinedstorage.openWirelessGrid=打开无线终端
+key.refinedstorage.openWirelessCraftingGrid=打开无线合成终端
+key.refinedstorage.openWirelessFluidGrid=打开无线流体终端
+key.refinedstorage.openPortableGrid=打开便携式终端
+key.refinedstorage.openWirelessCraftingMonitor=打开无线合成监控器
+gui.refinedstorage:crafting_monitor.missing_pattern=缺少样板
+gui.refinedstorage:crafting_monitor.machine_does_not_accept=机器不接收此输入
+gui.refinedstorage:crafting_preview.calculation_time=计算耗时：
+misc.refinedstorage:network_item.out_of_energy=%s 电量不足。
+misc.refinedstorage:wrench.copied=已复制配置。
+misc.refinedstorage:wrench.pasted=已粘贴配置：%s
+misc.refinedstorage:wrench.pasted.type=过滤设置
+misc.refinedstorage:wrench.pasted.compareable=匹配条件
+misc.refinedstorage:wrench.pasted.upgrades=升级组件
+misc.refinedstorage:wrench.mode.cover=盖板
+misc.refinedstorage:wrench.mode.copy=复制
+misc.refinedstorage:wrench.mode.paste=粘贴
+misc.refinedstorage:wrench.mode.rotate=旋转
+sidebutton.refinedstorage:grid.search_box_mode.4=与 JEI 双向同步
+sidebutton.refinedstorage:grid.search_box_mode.5=与 JEI 双向同步（自动聚焦）
+item.refinedstorage:upgrade.10.name=调节升级
+item.refinedstorage:upgrade.11.name=创造范围升级
+advancements.refinedstorage:wireless_crafting=无线合成
+advancements.refinedstorage:wireless_crafting.description=使用无线合成终端制作物品
+advancements.refinedstorage:one_hundred_billion_items=杰夫·贝索斯
+advancements.refinedstorage:one_hundred_billion_items.description=将一个物品存入已存有超过 1000 亿个物品的精致存储网络

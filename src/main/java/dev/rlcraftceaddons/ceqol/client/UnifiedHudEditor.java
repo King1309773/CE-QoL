@@ -5,8 +5,14 @@ import dev.rlcraftceaddons.ceqol.CEQoL;
 import dev.rlcraftceaddons.sdtemperaturehud.SDTemperatureHud;
 import dev.rlcraftceaddons.sdtemperaturehud.client.*;
 import dev.rlcraftceaddons.sdtemperaturehud.client.layout.*;
+import dev.rlcraftceaddons.sdtemperaturehud.config.HudConfigNormalizer;
 import dev.rlcraftceaddons.sdtemperaturehud.temperature.*;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.*;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
@@ -15,6 +21,11 @@ import org.lwjgl.input.Mouse;
 
 /** Shared layout editor. Every preview uses drafts; only Save commits. */
 public final class UnifiedHudEditor extends GuiScreen {
+    private static final int FISHING_PANEL = 2;
+    private static final String FISHING_PREVIEW = "low_durability";
+    private static final int FIRST_PANEL_BUTTON = 3;
+    private static final int GUIDES = 6, AVOID = 7, HELP = 8;
+    private static final String[] PANEL_KEYS = {"compact", "analysis", "fishing"};
     private final GuiScreen parent;
     private final HudSettings base=HudSettings.current();
     private TemperatureHudRenderer renderer;
@@ -24,35 +35,55 @@ public final class UnifiedHudEditor extends GuiScreen {
     private TemperatureHudRenderer.AnalysisPanel analysis;
     private HudSettings previewSettings;
     private HudLayoutState previewCompact,previewAnalysis;
-    private int cw,ch,aw,ah,selected,dragX,dragY;
+    private int cw,ch,aw,ah,selected,dragX,dragY,lastDragX,lastDragY;
     private boolean dragging,closed,compactWindow,failed;
     private Object textContext;
-    private String title,hint,example,emptyAnalysis;
+    private String title,hint,fineHint,historyHint,example,emptyAnalysis;
+    private boolean guides = true, helpOpen;
+    private List<HudReferenceAreas> references = Collections.emptyList();
+    private int refreshTicks, noticeTicks;
+    private String notice;
     public UnifiedHudEditor(GuiScreen parent){this.parent=parent;}
     private String tr(String key){return I18n.format("ceqol.hud."+key);}
     @Override public void initGui() {
         if(closed)return;
         if(renderer==null)renderer=new TemperatureHudRenderer(mc);
         measure();
-        if(session==null)session=new HudEditorSession(base,new FishingHudLayout(AutoFishSettings.hudX,AutoFishSettings.hudBottom),width,height,cw,ch,aw,ah);
-        else session.temperature().endDrag();
-        dragging=false;buttonList.clear();compactWindow=width<280 || height<180;
+        if(session==null)session=new HudEditorSession(base,new FishingHudLayout(AutoFishSettings.hudX,
+            AutoFishSettings.hudBottom,AutoFishSettings.hudScale),width,height,cw,ch,aw,ah);
+        else finishDrag();
+        buttonList.clear();compactWindow=width<280 || height<180;
         int y=Math.max(0,height-24);
         if(!compactWindow) {
-            addButton(new GuiButton(0,width/2-134,y,80,20,I18n.format("ceqol.config.save")));
-            addButton(new GuiButton(2,width/2-50,y,100,20,tr("reset")));
+            addButton(new ConfigButton(0,width/2-134,y,80,20,I18n.format("ceqol.config.save")).primary());
+            addButton(new ConfigButton(2,width/2-50,y,100,20,tr("reset")));
+            int panelButtonWidth = 86;
+            int selectorLeft = (width - (3 * panelButtonWidth + 8)) / 2;
+            for (int i = 0; i < PANEL_KEYS.length; ++i) {
+                addButton(new ConfigButton(FIRST_PANEL_BUTTON + i, selectorLeft + i * (panelButtonWidth + 4),
+                    17, panelButtonWidth, 18, ""));
+            }
+            int toolsY = 38;
+            addButton(new ConfigButton(GUIDES, selectorLeft, toolsY, 86, 17, tr("guides")).toggle(guides));
+            addButton(new ConfigButton(AVOID, selectorLeft + 90, toolsY, 86, 17, tr("avoid")));
+            addButton(new ConfigButton(HELP, selectorLeft + 180, toolsY, 86, 17, tr("help")));
+            refreshAreas();
+            updatePanelButtons();
         }
-        addButton(new GuiButton(1,compactWindow?Math.max(0,(width-80)/2):width/2+54,y,80,20,I18n.format("gui.cancel")));
+        addButton(new ConfigButton(1,compactWindow?Math.max(0,(width-80)/2):width/2+54,y,80,20,I18n.format("gui.cancel")));
     }
     private void measure() {
         Object context=HudRenderContext.current(mc);
         if(textContext!=context) {
-            textContext=context;title=tr("title");hint=tr("hint");example=tr("example");emptyAnalysis=tr("empty_analysis");
+            textContext=context;title=tr("title");hint=tr("hint");fineHint=tr("fine_hint");
+            example=tr("example");emptyAnalysis=tr("empty_analysis");
+            historyHint = I18n.format("ceqol.hud.history_hint", Minecraft.IS_RUNNING_ON_MAC ? "\u2318" : "Ctrl");
+            updatePanelButtons();
         }
         TemperatureSnapshot live=SDTemperatureHud.currentSnapshot();
         if(live==null) {
             if(preview==null || !preview.isAvailable())preview=TemperatureSnapshot.withAnalysis(11,new TemperatureBreakdown(11,1,-1,2,0,13));
-        }else if(!live.isAvailable() || live.hasBreakdown())preview=live;
+        }else if(!live.isAvailable() || live.hasBreakdown() || !live.hasTargetTemperature())preview=live;
         else {
             int body=live.getBodyTemperature(),target=live.hasTargetTemperature()?live.getTargetTemperature():body;
             TemperatureSnapshot fallback=TemperatureSnapshot.withAnalysis(body,new TemperatureBreakdown(body,0,0,0,0,target));
@@ -66,19 +97,91 @@ public final class UnifiedHudEditor extends GuiScreen {
     private HudPanel panel(){return selected==1?HudPanel.ANALYSIS:HudPanel.COMPACT;}
     private int panelWidth(){return selected==1?aw:cw;}
     private int panelHeight(){return selected==1?ah:ch;}
+    private int fishingTextWidth() {
+        return FishingStatusHud.measure(FISHING_PREVIEW,width,session.fishing().scale()).width;
+    }
     private HudBounds boundsFor(int which) {
-        if(which==2)return session.fishing().bounds(width,height,FishingStatusHud.measure("waiting_bite",width).width,fontRenderer.FONT_HEIGHT);
+        if(which==FISHING_PANEL)return session.fishing().bounds(width,height,fishingTextWidth(),fontRenderer.FONT_HEIGHT);
         return session.temperature().bounds(which==1?HudPanel.ANALYSIS:HudPanel.COMPACT,width,height,which==1?aw:cw,which==1?ah:ch);
+    }
+    private void selectPanel(int which) {
+        finishDrag();
+        noticeTicks = 0;
+        selected = which;
+        if (selected != FISHING_PANEL) session.temperature().select(panel());
+        updatePanelButtons();
+    }
+
+    private void refreshAreas() {
+        references = HudReferenceAreas.read(mc, width, height);
+        refreshTicks = 10;
+    }
+
+    @Override public void updateScreen() {
+        if (noticeTicks > 0) noticeTicks--;
+        if (!closed && !compactWindow && guides && --refreshTicks <= 0) refreshAreas();
+    }
+
+    private void toggleGuides() {
+        noticeTicks = 0;
+        guides = !guides;
+        if (guides) refreshAreas();
+        for (GuiButton control : buttonList) {
+            if (control.id == GUIDES) ((ConfigButton)control).toggle(guides);
+        }
+    }
+
+    private void avoidOverlap() {
+        finishDrag();
+        refreshAreas();
+        HudBounds from = boundsFor(selected);
+        List<HudBounds> blockers = new ArrayList<>();
+        for (HudReferenceAreas area : references) blockers.add(area.bounds);
+        for (int i = 0; i < PANEL_KEYS.length; i++) if (i != selected) blockers.add(boundsFor(i));
+        HudBounds to = HudAvoidance.nearest(from, blockers, width, height);
+        if (to == null) notice = tr("no_space");
+        else if (to.equals(from)) notice = tr("clear");
+        else {
+            moveSelected(to.getX() - from.getX(), to.getY() - from.getY());
+            notice = tr("moved");
+        }
+        noticeTicks = 40;
+    }
+
+    private boolean drawAreas(HudBounds selectedBox) {
+        boolean overlap = false;
+        for (HudReferenceAreas area : references) {
+            HudBounds b = area.bounds;
+            boolean collision = HudAvoidance.overlaps(selectedBox, b);
+            overlap |= collision;
+            int x = b.getX(), y = b.getY();
+            drawRect(x, y, x + b.getWidth(), y + b.getHeight(), collision ? 0x50BB4326 : 0x384E93AF);
+            outline(b, collision ? 0xFFFF9669 : 0xAA8BBCCE);
+            String label = ConfigButton.fit(fontRenderer, tr("area." + area.key), b.getWidth() - 4);
+            drawCenteredString(fontRenderer, label, x + b.getWidth() / 2, y + 3, collision ? 0xFFB084 : 0xB6D7E2);
+        }
+        return overlap;
+    }
+    private void updatePanelButtons() {
+        for (GuiButton button : buttonList) {
+            int index = button.id - FIRST_PANEL_BUTTON;
+            if (index >= 0 && index < PANEL_KEYS.length && button instanceof ConfigButton) {
+                String label = tr("panel." + PANEL_KEYS[index]);
+                button.displayString = label;
+                ((ConfigButton)button).selected(index == selected);
+            }
+        }
     }
     @Override public void drawScreen(int mouseX,int mouseY,float ticks) {
         if(closed)return;
-        // Menus have no freshly rendered world behind them; clear old panel positions there.
-        drawRect(0,0,width,height,mc.world==null?0xFF20252B:0xA020252B);
+        drawDefaultBackground();
         if(compactWindow) {
             drawCenteredString(fontRenderer,I18n.format("ceqol.config.window_small"),width/2,height/2,0xFFFFFF);
             super.drawScreen(mouseX,mouseY,ticks);return;
         }
         measure();
+        HudBounds selectedBox = boundsFor(selected);
+        boolean overlap = guides && drawAreas(selectedBox);
         HudLayoutState c=session.temperature().state(HudPanel.COMPACT),a=session.temperature().state(HudPanel.ANALYSIS);
         if(!c.equals(previewCompact) || !a.equals(previewAnalysis)) {
             previewCompact=c;previewAnalysis=a;previewSettings=base.withLayouts(c,a);
@@ -95,16 +198,53 @@ public final class UnifiedHudEditor extends GuiScreen {
             }finally{GlStateManager.color(1,1,1,1);GlStateManager.popMatrix();}
         }
         renderer.renderCompact(resolution,compact,previewSettings,style);
-        FishingStatusHud.draw("waiting_bite",session.fishing(),width,height);
+        FishingStatusHud.draw(FISHING_PREVIEW,session.fishing(),width,height);
         if(dragging) {
-            drawRect(width/2,34,width/2+1,height-32,0x6699DDE0);
-            drawRect(4,height/2,width-4,height/2+1,0x6699DDE0);
+            drawRect(width/2,71,width/2+1,height-32,0x66FFFFFF);
+            drawRect(4,height/2,width-4,height/2+1,0x66FFFFFF);
         }
-        for(int i=0;i<3;i++)outline(boundsFor(i),i==selected?0xFFFFFFFF:0x7799AABB);
+        for(int i=0;i<PANEL_KEYS.length;i++)if(i!=selected) {
+            HudBounds other = boundsFor(i);
+            boolean collision = guides && HudAvoidance.overlaps(selectedBox, other);
+            overlap |= collision;
+            outline(other, collision ? 0xFFFF9669 : 0x77CCCCCC);
+        }
+        outline(selectedBox,overlap ? 0xFFFF9669 : 0xFFFFFFFF);
         drawCenteredString(fontRenderer,title,width/2,7,0xFFFFFF);
-        drawCenteredString(fontRenderer,fontRenderer.trimStringToWidth(hint,width-12),width/2,19,0xCCDDDD);
-        drawCenteredString(fontRenderer,fontRenderer.trimStringToWidth(failed?I18n.format("ceqol.config.save_failed"):example,width-12),width/2,height-37,failed?0xFF7777:0x99BBBB);
+        String status = dragging || noticeTicks == 0 ? (overlap ? tr("overlap") : hint) : notice;
+        drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,status,width-12),width/2,59,overlap?0xFFB084:0xDDDDDD);
+        boolean sample = mc.world == null || mc.player == null;
+        String footer = guides && sample ? example : "";
+        if (failed) footer = I18n.format("ceqol.config.save_failed");
+        else if (selected == FISHING_PANEL) {
+            String key = guides && sample ? "ceqol.hud.fishing_sample" : "ceqol.hud.fishing_preview";
+            footer = I18n.format(key, Math.round(session.fishing().scale() * 100));
+        }
+        if (!footer.isEmpty()) drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,footer,width-12),width/2,height-37,failed?0xFF7777:0xBBBBBB);
         super.drawScreen(mouseX,mouseY,ticks);
+        if (helpOpen) {
+            drawHelp();
+        } else if (!dragging) for (GuiButton button : buttonList) {
+            if (button.id == HELP && button.isMouseOver()) {
+                drawHoveringText(Arrays.asList(fineHint, historyHint, tr("keys")), mouseX, mouseY);
+            }
+        }
+    }
+    private void drawHelp() {
+        int span = Math.min(312, width - 24);
+        List<String> lines = new ArrayList<>();
+        for (String line : Arrays.asList(hint, fineHint, historyHint, tr("keys"), tr("explain"), tr("modes"))) {
+            lines.addAll(fontRenderer.listFormattedStringToWidth(line, span));
+        }
+        int step = fontRenderer.FONT_HEIGHT + 2;
+        int left = (width - span) / 2, top = (height - (lines.size() + 1) * step - 5) / 2;
+        drawRect(0, 0, width, height, 0x99000000);
+        drawRect(left - 7, top - 7, left + span + 7, height - top + 7, 0xFF15141D);
+        for (String line : lines) {
+            fontRenderer.drawStringWithShadow(line, left, top, 0xEEEEEE);
+            top += step;
+        }
+        drawCenteredString(fontRenderer, tr("dismiss"), width / 2, top + 5, 0xFFFF88);
     }
     private void outline(HudBounds b,int color) {
         int x=b.getX()-1,y=b.getY()-1,r=b.getX()+b.getWidth()+1,d=b.getY()+b.getHeight()+1;
@@ -112,46 +252,128 @@ public final class UnifiedHudEditor extends GuiScreen {
     }
     @Override protected void mouseClicked(int x,int y,int button)throws IOException {
         if(closed)return;
+        if (helpOpen) { helpOpen = false; return; }
         for(GuiButton control:buttonList)if(control.mousePressed(mc,x,y)){super.mouseClicked(x,y,button);return;}
         if(!compactWindow && button==0) {
             for(int which:new int[]{2,0,1})if(boundsFor(which).contains(x,y)) {
-                selected=which;HudBounds bounds=boundsFor(which);dragX=x-bounds.getX();dragY=y-bounds.getY();dragging=true;
-                if(which!=2){session.temperature().select(panel());session.temperature().beginDrag(x,y,width,height,panelWidth(),panelHeight());}
+                selectPanel(which);HudBounds bounds=boundsFor(which);dragX=x-bounds.getX();dragY=y-bounds.getY();dragging=true;
+                lastDragX=x;lastDragY=y;
+                session.beginEdit();
+                if(which!=FISHING_PANEL)session.temperature().beginDrag(x,y,width,height,panelWidth(),panelHeight());
                 break;
             }
         }
         super.mouseClicked(x,y,button);
     }
     @Override protected void mouseClickMove(int x,int y,int button,long elapsed) {
-        if(closed || !dragging || button!=0)return;
+        if(closed || !dragging || button!=0 || x==lastDragX && y==lastDragY)return;
+        lastDragX=x;lastDragY=y;
         HudBounds current=boundsFor(selected);int left=x-dragX,top=y-dragY;
         if(!isShiftKeyDown()){left=HudSnap.position(left,current.getWidth(),width);top=HudSnap.position(top,current.getHeight(),height);}
-        if(selected==2)session.fishing(session.fishing().moveTo(left,top,width,height,FishingStatusHud.measure("waiting_bite",width).width,fontRenderer.FONT_HEIGHT));
+        if(selected==FISHING_PANEL)session.fishing(session.fishing().moveTo(left,top,width,height,fishingTextWidth(),fontRenderer.FONT_HEIGHT));
         else session.temperature().dragTo(left+dragX,top+dragY,width,height,panelWidth(),panelHeight());
     }
-    @Override protected void mouseReleased(int x,int y,int button) {dragging=false;if(session!=null)session.temperature().endDrag();super.mouseReleased(x,y,button);}
+    @Override protected void mouseReleased(int x,int y,int button) {
+        if (button == 0) finishDrag();
+        super.mouseReleased(x,y,button);
+    }
+
+    private void finishDrag() {
+        dragging = false;
+        if (session == null) return;
+        session.temperature().endDrag();
+        session.finishEdit();
+    }
     @Override public void handleMouseInput()throws IOException {
         super.handleMouseInput();int wheel=Mouse.getEventDWheel();
-        if(wheel!=0 && !closed && !compactWindow) {
+        if(wheel!=0 && !closed && !compactWindow && !helpOpen) {
             mouseHandled=true;
-            if(selected!=2)session.temperature().wheel(wheel,width,height,panelWidth(),panelHeight());
+            scaleSelected(wheel);
         }
     }
+    private void scaleSelected(int wheel) {
+        finishDrag();
+        noticeTicks = 0;
+        session.edit(() -> {
+            if (selected != FISHING_PANEL) {
+                double scale = session.temperature().state(panel()).getScale();
+                if (HudLayoutMath.stepScale(scale, wheel) != scale) {
+                    session.temperature().wheel(wheel,width,height,panelWidth(),panelHeight());
+                }
+                return;
+            }
+            FishingHudLayout fishing = session.fishing();
+            double scale = HudConfigNormalizer.stableScale(HudLayoutMath.stepScale(fishing.scale(),wheel));
+            session.fishing(fishing.withScale(scale));
+        });
+    }
     private void resetSelected() {
-        dragging=false;
-        if(selected==2)session.fishing(new FishingHudLayout(8,58));
-        else session.reset(panel(),width,height,cw,ch,aw,ah);
+        finishDrag();
+        noticeTicks = 0;
+        session.edit(() -> {
+            if(selected==FISHING_PANEL)session.fishing(new FishingHudLayout(8,58));
+            else session.reset(panel(),width,height,cw,ch,aw,ah);
+        });
+    }
+    private void moveSelected(int dx, int dy) {
+        finishDrag();
+        noticeTicks = 0;
+        session.edit(() -> {
+            if (selected == FISHING_PANEL) {
+                session.fishing(session.fishing().moveBy(dx, dy, width, height,
+                    fishingTextWidth(), fontRenderer.FONT_HEIGHT));
+            } else {
+                session.temperature().moveBy(dx, dy, width, height, panelWidth(), panelHeight());
+            }
+        });
     }
     @Override protected void keyTyped(char c,int key)throws IOException {
         if(closed)return;
+        if (helpOpen) {
+            if (key == Keyboard.KEY_ESCAPE || key == Keyboard.KEY_RETURN) helpOpen = false;
+            return;
+        }
         if(key==Keyboard.KEY_ESCAPE){discardForLifecycle();mc.displayGuiScreen(parent);return;}
-        if(key==Keyboard.KEY_R && !compactWindow){resetSelected();return;}
+        if ((key == Keyboard.KEY_Z || key == Keyboard.KEY_Y) && isCtrlKeyDown() && !isAltKeyDown()) {
+            if (!Keyboard.isRepeatEvent()) {
+                finishDrag();
+                noticeTicks = 0;
+                if (key == Keyboard.KEY_Y || isShiftKeyDown()) session.redo();
+                else session.undo();
+            }
+            return;
+        }
+        if (!compactWindow) {
+            switch (key) {
+                case Keyboard.KEY_LEFT: moveSelected(-1, 0); return;
+                case Keyboard.KEY_RIGHT: moveSelected(1, 0); return;
+                case Keyboard.KEY_UP: moveSelected(0, -1); return;
+                case Keyboard.KEY_DOWN: moveSelected(0, 1); return;
+                case Keyboard.KEY_R: resetSelected(); return;
+                case Keyboard.KEY_G: if (!Keyboard.isRepeatEvent()) toggleGuides(); return;
+                case Keyboard.KEY_A: if (!Keyboard.isRepeatEvent()) avoidOverlap(); return;
+                default: break;
+            }
+        }
         super.keyTyped(c,key);
     }
     @Override protected void actionPerformed(GuiButton button) {
         if(closed)return;
+        int panelIndex = button.id - FIRST_PANEL_BUTTON;
+        if (panelIndex >= 0 && panelIndex < PANEL_KEYS.length) {
+            selectPanel(panelIndex);
+            return;
+        }
+        if (button.id == GUIDES) { toggleGuides(); return; }
+        if (button.id == AVOID) { avoidOverlap(); return; }
+        if (button.id == HELP) {
+            finishDrag();
+            helpOpen = true;
+            return;
+        }
         if(button.id==2){resetSelected();return;}
         if(button.id==0) {
+            finishDrag();
             try {session.save(CEQoL.presets(),width,height,cw,ch,aw,ah);}
             catch(IOException|RuntimeException failure){failed=true;SDTemperatureHud.LOGGER.error("HUD layout save failed; retaining editor draft",failure);return;}
         }

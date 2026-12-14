@@ -17,7 +17,7 @@ public final class HudConfigNormalizer {
         return changed;
     }
 
-    static double stableScale(double value) {
+    public static double stableScale(double value) {
         double safe = Double.isFinite(value) ? value : 1.0;
         double clamped = HudLayoutMath.clampScale(safe);
         double snapped = Math.round(clamped / HudLayoutMath.SCALE_STEP)
