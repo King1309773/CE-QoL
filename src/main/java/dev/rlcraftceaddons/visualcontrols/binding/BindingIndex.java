@@ -123,7 +123,7 @@ public final class BindingIndex {
         }
     }
 
-    private static boolean reportedConflict(KeyBinding first, KeyBinding second) {
+    static boolean reportedConflict(KeyBinding first, KeyBinding second) {
         return first.conflicts(second) || second.conflicts(first)
                 || first.hasKeyCodeModifierConflict(second) || second.hasKeyCodeModifierConflict(first);
     }

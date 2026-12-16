@@ -30,6 +30,10 @@ public final class ClientTools {
         MinecraftForge.EVENT_BUS.register(new MobHighlights());
         MinecraftForge.EVENT_BUS.register(new QuickActions());
         MinecraftForge.EVENT_BUS.register(new EnchantOffers());
+        MinecraftForge.EVENT_BUS.register(new ExtraTooltips());
+        MinecraftForge.EVENT_BUS.register(new SpawnerAlerts());
+        MinecraftForge.EVENT_BUS.register(new LongTooltips());
+        MinecraftForge.EVENT_BUS.register(new BaubleReroll());
     }
 
     // The original switches can change mid-game, including via a MaLiLib hotkey.

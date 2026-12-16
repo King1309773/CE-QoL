@@ -17,7 +17,22 @@ public enum Feature {
     QUALITY_TARGET_PROTECTION("qualityTargetProtection", false, false),
     FULLSCREEN_IME("fullscreenIme", false, false),
     TEMPERATURE_WARNINGS_ONLY("temperatureWarningsOnly", false, false),
-    FISHING_ROD_ONLY("fishingRodOnly", false, false);
+    FISHING_ROD_ONLY("fishingRodOnly", false, false),
+    HEI_PINYIN("heiPinyin", true, false),
+    HEI_COMMENTS("heiComments", true, false),
+    SETTINGS_PINYIN("settingsPinyin", false, false),
+    SETTINGS_COMMENTS("settingsComments", false, false),
+    HIDE_NAUSEA("hideNausea", false, false),
+    HIDE_BLINDNESS("hideBlindness", false, false),
+    SHOW_INVISIBLE_MOBS("showInvisibleMobs", false, false),
+    XAERO_BIOMES("xaeroBiomes", false, false),
+    EXTRA_TOOLTIPS("extraTooltips", false, false),
+    BAUBLE_REFILL("baubleRefill", false, false),
+    BAUBLE_REROLL("baubleReroll", false, false),
+    WARN_WITHER("warnWither", false, false),
+    WARN_GORGON("warnGorgon", false, false),
+    WARN_ELDER("warnElder", false, false),
+    SCROLL_TOOLTIPS("scrollTooltips", false, false);
 
     public final String key;
     public final boolean restart;

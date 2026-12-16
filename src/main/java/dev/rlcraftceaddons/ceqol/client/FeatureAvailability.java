@@ -30,6 +30,17 @@ final class FeatureAvailability {
             if (!loaded.test("jeresources")) return "JER";
         }
         switch (feature) {
+            case BAUBLE_REFILL:
+                if (!loaded.test("craftingtweaks") && !loaded.test("refinedstorage")) return "Crafting Tweaks / RS";
+                return loaded.test("bountifulbaubles") ? "" : "Bountiful Baubles";
+            case BAUBLE_REROLL: return loaded.test("bountifulbaubles") ? "" : "Bountiful Baubles";
+            case WARN_GORGON: return loaded.test("iceandfire") ? "" : "Ice and Fire";
+            case HEI_PINYIN:
+            case HEI_COMMENTS:
+                if (!loaded.test("jei")) return "HEI";
+                return feature == Feature.HEI_PINYIN && !loaded.test("jecharacters") ? "JE Characters" : "";
+            case SETTINGS_PINYIN: return loaded.test("jecharacters") ? "" : "JE Characters";
+            case XAERO_BIOMES: return loaded.test("xaerominimap") || loaded.test("xaeroworldmap") ? "" : "Xaero";
             case SCRIPTED_DROPS: return loaded.test("crafttweaker") ? "" : "CraftTweaker";
             case LYCANITES_DROPS: return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
             case LOOT_TABLE_DROPS: return loaded.test("loottweaker") ? "" : "LootTweaker";
@@ -46,7 +57,7 @@ final class FeatureAvailability {
         if (feature == Feature.RS_QUALITY_TRANSFER && multiplayer) return State.SERVER_CONTROLLED;
         if (multiplayer && (feature == Feature.QUALITY_PREVIEW || feature == Feature.QUALITY_TARGET_NOTICE
                 || feature == Feature.QUALITY_TARGET_PROTECTION)) return State.SINGLEPLAYER;
-        if (feature == Feature.CHINESE_TRANSLATIONS && !chinese) return State.CHINESE_ONLY;
+        if ((feature == Feature.CHINESE_TRANSLATIONS || feature == Feature.XAERO_BIOMES) && !chinese) return State.CHINESE_ONLY;
         if (isDrop(feature) && dropsHidden) return State.JER_HIDDEN;
         if (feature.restart && active != saved) return State.RESTART_PENDING;
         return active ? State.ENABLED : State.DISABLED;

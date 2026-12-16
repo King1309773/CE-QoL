@@ -9,6 +9,7 @@ import dev.rlcraftceaddons.ceqol.client.SettingsChangesScreen.Line;
 import dev.rlcraftceaddons.ceqol.client.SettingsSearch.Result;
 import dev.rlcraftceaddons.sdtemperaturehud.client.config.GuiHudConfig;
 import dev.rlcraftceaddons.visualcontrols.client.VisualControlsScreen;
+import dev.rlcraftceaddons.visualcontrols.binding.ShortcutCheck;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -35,16 +36,14 @@ import org.lwjgl.input.Mouse;
 public final class CEQoLConfigScreen extends GuiScreen {
     public static final int DONE = 0, TEMPERATURE = 1, CONTROLS = 2, THIRST = 3, QUALITY = 4,
             AUTO_FISH = 5, FISHING_SETTINGS = 6, PRESETS = 7, HUD_EDITOR = 8, FEATURES = 9, BACKUP = 15,
-            SHARED_SETTINGS = 16, TOOLS = 18;
+            SHARED_SETTINGS = 16, TOOLS = 18, SHORTCUTS = 19;
     private static final int FIRST_TAB = 10;
     private static final int CLEAR_SEARCH = 12, PREVIOUS_RESULT_PAGE = 13, NEXT_RESULT_PAGE = 14;
     private static final int GUIDE = 17;
     private static final int FIRST_RESULT = 100, RESULTS_PER_PAGE = 4;
-    private static final int[][] GROUPS = {
-        {TEMPERATURE, THIRST, HUD_EDITOR, QUALITY},
-        {CONTROLS, AUTO_FISH, FISHING_SETTINGS, PRESETS}
-    };
-    private static final String[] GROUP_KEYS = {"display", "play"};
+    private static final int FAVORITES = 20, FIRST_CATEGORY = 30;
+    private static final int[][] GROUPS = {{30,32,34,36},{31,33,35,37}};
+    private static final String[] GROUP_KEYS = {"first", "second"};
     private static final String PREFIX = "ceqol.config.home.";
     private static final int PADDING = 10;
     private static final int GUTTER = 8;
@@ -53,13 +52,17 @@ public final class CEQoLConfigScreen extends GuiScreen {
     private boolean compact, twoColumns, showResults, repeatCaptured, previousRepeat, detailLine;
     private int panelX, panelY, panelWidth, panelHeight, columnWidth;
     private int tab, keyboardFocus = -1;
+    private final NavigationState navigation = NavigationState.get();
     private int rowsTop, cardHeight, footerTop, resultPage, guideWidth, toolsWidth;
+    private int shortcutWidth, conflictCount;
+    private String shortcutDetail;
     private GuiTextField search;
     private String query = "";
     private List<Result> index = Collections.emptyList(), results = Collections.emptyList();
 
     public CEQoLConfigScreen(GuiScreen parent) {
         this.parent = parent;
+        if (navigation.last != null) tab = navigation.last.ordinal() % 2;
     }
 
     @Override public void initGui() {
@@ -96,6 +99,9 @@ public final class CEQoLConfigScreen extends GuiScreen {
             repeatCaptured = true;
         }
         Keyboard.enableRepeatEvents(true);
+        List<ShortcutCheck> shortcuts = ShortcutCheck.scan(mc.gameSettings.keyBindings);
+        conflictCount = (int) shortcuts.stream().filter(row -> !row.conflicts.isEmpty()).count();
+        shortcutDetail = conflictCount == 0 ? tr("detail.19") : ShortcutScreen.summary(shortcuts);
         index = SettingsSearch.index(key -> I18n.format(key));
         refreshResults();
     }
@@ -120,29 +126,37 @@ public final class CEQoLConfigScreen extends GuiScreen {
             int tabWidth = (contentWidth - 4) / 2;
             for (int group = 0; group < GROUPS.length; group++) {
                 addButton(new MenuButton(FIRST_TAB + group, panelX + PADDING + group * (tabWidth + 4),
-                    panelY + 55, tabWidth, 18, tr(GROUP_KEYS[group]), "", ItemStack.EMPTY, tab == group));
+                    panelY + 55, tabWidth, 18, nav(GROUP_KEYS[group]), "", ItemStack.EMPTY, tab == group));
             }
             addGroup(tab, panelX + PADDING, panelY + rowsTop, cardHeight);
         }
-        String guide = tr("guide.button");
-        guideWidth = Math.min((contentWidth - GUTTER) / 2, Math.max(46, fontRenderer.getStringWidth(guide) + 12));
+        boolean tiny=contentWidth<220;
+        String guide = tiny?nav("helpShort"):tr("guide.button");
+        int cap = Math.max(34,(contentWidth-52)/3);
+        guideWidth = Math.min(cap, Math.max(46, fontRenderer.getStringWidth(guide) + 12));
         addButton(new MenuButton(GUIDE, panelX + panelWidth - PADDING - guideWidth, panelY + 5,
                 guideWidth, 18, guide, tr("guide.tooltip"), ItemStack.EMPTY, false));
-        toolsWidth = Math.min((contentWidth - guideWidth - 8) / 2,
-                Math.max(46, fontRenderer.getStringWidth(tr("entry.18")) + 14));
-        addButton(new MenuButton(TOOLS, panelX+panelWidth-PADDING-guideWidth-4-toolsWidth, panelY+5,
-                toolsWidth, 18, tr("entry.18"), tr("detail.18"), ItemStack.EMPTY, false));
+        String pins = tiny?nav("pinsShort"):nav("pins",navigation.favorites().size());
+        toolsWidth = Math.min(cap,Math.max(46,fontRenderer.getStringWidth(pins)+14));
+        addButton(new MenuButton(FAVORITES, panelX+panelWidth-PADDING-guideWidth-4-toolsWidth, panelY+5,
+                toolsWidth, 18, pins, nav("pinsHelp"), ItemStack.EMPTY, false));
+        String badge = conflictCount == 0 ? "" : "! " + conflictCount + "  ";
+        String keys = tiny?(conflictCount==0?nav("shortcutsShort"):"! "+conflictCount):badge+ShortcutScreen.tr("short");
+        shortcutWidth = Math.min(cap, fontRenderer.getStringWidth(keys)+12);
+        MenuButton shortcut = addButton(new MenuButton(SHORTCUTS,
+                panelX+panelWidth-PADDING-guideWidth-toolsWidth-8-shortcutWidth, panelY+5,
+                shortcutWidth,18,keys,shortcutDetail,ItemStack.EMPTY,false));
+        if (conflictCount>0) shortcut.packedFGColour=0xFFC05A;
         addButton(new MenuButton(CLEAR_SEARCH, panelX + panelWidth - PADDING - 20, panelY + 33,
                 20, 20, "\u00d7", tr("search.clear"), ItemStack.EMPTY, false)).enabled = !query.isEmpty();
         int available = contentWidth - 2 * GUTTER;
         int doneWidth = Math.min(92, available / 3);
-        int featureWidth = (available - doneWidth) / 2;
-        int backupWidth = available - doneWidth - featureWidth;
-        addButton(new MenuButton(FEATURES, panelX + PADDING, panelY + footerTop,
-            featureWidth, 20, tr("entry.9"), tr("detail.9"), ItemStack.EMPTY, false));
-        addButton(new MenuButton(BACKUP, panelX + PADDING + featureWidth + GUTTER, panelY + footerTop,
-            backupWidth, 20, I18n.format("ceqolbackup.home_title"), I18n.format("ceqolbackup.home_detail"),
-            ItemStack.EMPTY, false));
+        int keysWidth = (available - doneWidth) / 2;
+        int backupWidth = available - doneWidth - keysWidth;
+        addButton(new MenuButton(CONTROLS, panelX + PADDING, panelY + footerTop,
+            keysWidth, 20, nav(tiny?"keysShort":"keys"), tr("detail.2"), ItemStack.EMPTY, false));
+        addButton(new MenuButton(BACKUP, panelX + PADDING + keysWidth + GUTTER, panelY + footerTop,
+            backupWidth, 20, nav(tiny?"backupsShort":"BACKUPS"), nav("BACKUPS.tip"), ItemStack.EMPTY, false));
         addButton(new MenuButton(DONE, panelX + panelWidth - PADDING - doneWidth, panelY + footerTop,
             doneWidth, 20, I18n.format("gui.done"), "", ItemStack.EMPTY, true));
     }
@@ -172,18 +186,28 @@ public final class CEQoLConfigScreen extends GuiScreen {
 
     private void addGroup(int group, int x, int y, int cardHeight) {
         for (int id : GROUPS[group]) {
-            addButton(new MenuButton(id, x, y, columnWidth, cardHeight,
-                tr("entry." + id), tr("detail." + id), icon(id), false));
+            Category groupEntry = Category.values()[id - FIRST_CATEGORY];
+            addButton(new MenuButton(id, x, y, columnWidth, cardHeight, I18n.format(groupEntry.key()),
+                    I18n.format(groupEntry.key()+".tip"),icon(id),navigation.last==groupEntry));
             y += cardHeight + 4;
         }
     }
 
     private static ItemStack icon(int id) {
         switch (id) {
+            case 30: return new ItemStack(Items.COMPASS);
+            case 31: return new ItemStack(Blocks.CRAFTING_TABLE);
+            case 32: return new ItemStack(Blocks.ANVIL);
+            case 33: return new ItemStack(Items.MAP);
+            case 34: return new ItemStack(Items.FISHING_ROD);
+            case 35: return new ItemStack(Items.BOOK);
+            case 36: return new ItemStack(Blocks.JUKEBOX);
+            case 37: return new ItemStack(Items.WRITABLE_BOOK);
             case TEMPERATURE: return new ItemStack(Items.BLAZE_POWDER);
             case THIRST: return new ItemStack(Items.WATER_BUCKET);
             case HUD_EDITOR: return new ItemStack(Items.COMPASS);
             case QUALITY: return new ItemStack(Blocks.ANVIL);
+            case SHORTCUTS:
             case CONTROLS: return new ItemStack(Items.REPEATER);
             case AUTO_FISH: return new ItemStack(Blocks.TRIPWIRE_HOOK);
             case FISHING_SETTINGS: return new ItemStack(Items.FISHING_ROD);
@@ -210,39 +234,48 @@ public final class CEQoLConfigScreen extends GuiScreen {
             default:
                 if (button.id >= FIRST_RESULT) {
                     Result result = results.get(button.id - FIRST_RESULT);
-                    openEntry(result.entry.screen, result.entry.control, result.entry.feature);
-                } else {
-                    openEntry(button.id, -1, null);
-                }
+                    SettingsSearch.Entry entry = result.entry;
+                    if (entry.feature != null) mc.displayGuiScreen(new CategoryScreen(this,Category.of(entry),entry));
+                    else openEntry(this,entry.screen,entry.control,entry.feature);
+                } else if (button.id>=FIRST_CATEGORY && button.id<FIRST_CATEGORY+8) {
+                    mc.displayGuiScreen(new CategoryScreen(this,Category.values()[button.id-FIRST_CATEGORY],null));
+                } else if (button.id==FAVORITES || button.id==BACKUP) {
+                    mc.displayGuiScreen(new CategoryScreen(this,button.id==BACKUP?Category.BACKUPS:Category.FAVORITES,null));
+                } else if (button.id==DONE) mc.displayGuiScreen(parent);
+                else if (button.id==GUIDE) openGuide();
+                else openEntry(this,button.id,-1,null);
                 break;
         }
     }
 
-    private void openEntry(int id, int control, Feature feature) {
+    static void openEntry(GuiScreen from,int id,int control,Feature feature) {
+        Minecraft mc=Minecraft.getMinecraft();
         switch (id) {
-            case DONE: mc.displayGuiScreen(parent); break;
-            case TEMPERATURE: mc.displayGuiScreen(new GuiHudConfig(this, control)); break;
-            case CONTROLS: mc.displayGuiScreen(new VisualControlsScreen(this)); break;
-            case THIRST: mc.displayGuiScreen(new ThirstPreviewConfigScreen(this, control)); break;
-            case QUALITY: mc.displayGuiScreen(new FeatureConfigScreen(this, Feature.QUALITY_PANEL)); break;
+            case TEMPERATURE: mc.displayGuiScreen(new GuiHudConfig(from, control)); break;
+            case CONTROLS: mc.displayGuiScreen(new VisualControlsScreen(from)); break;
+            case SHORTCUTS: mc.displayGuiScreen(new ShortcutScreen(from,null)); break;
+            case THIRST: mc.displayGuiScreen(new ThirstPreviewConfigScreen(from, control)); break;
+            case QUALITY: mc.displayGuiScreen(new FeatureConfigScreen(from, Feature.QUALITY_PANEL)); break;
             case AUTO_FISH:
-                mc.displayGuiScreen(new VisualControlsScreen(this, I18n.format("key.categories.forgeautofish")));
+                mc.displayGuiScreen(new VisualControlsScreen(from, I18n.format("key.categories.forgeautofish")));
                 break;
-            case FISHING_SETTINGS: mc.displayGuiScreen(new AutoFishConfigScreen(this, control)); break;
-            case PRESETS: mc.displayGuiScreen(new PresetConfigScreen(this)); break;
-            case HUD_EDITOR: mc.displayGuiScreen(new UnifiedHudEditor(this)); break;
-            case FEATURES: mc.displayGuiScreen(new FeatureConfigScreen(this, feature)); break;
-            case TOOLS: mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(this,control)); break;
-            case BACKUP: mc.displayGuiScreen(new PersonalBackupScreen(this)); break;
-            case SHARED_SETTINGS: mc.displayGuiScreen(new SharedSettingsScreen(this)); break;
-            case GUIDE: openGuide(); break;
+            case FISHING_SETTINGS: mc.displayGuiScreen(new AutoFishConfigScreen(from, control)); break;
+            case PRESETS: mc.displayGuiScreen(new PresetConfigScreen(from)); break;
+            case HUD_EDITOR: mc.displayGuiScreen(new UnifiedHudEditor(from)); break;
+            case FEATURES: mc.displayGuiScreen(new FeatureConfigScreen(from, feature)); break;
+            case TOOLS: mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(from,control)); break;
+            case BACKUP: mc.displayGuiScreen(new PersonalBackupScreen(from)); break;
+            case SHARED_SETTINGS: mc.displayGuiScreen(new SharedSettingsScreen(from)); break;
             default: break;
         }
     }
 
+    static String nav(String key,Object... args) { return I18n.format("ceqol.nav."+key,args); }
+
     private void openGuide() {
         List<Line> content = new ArrayList<>();
         content.add(new Line(tr("guide.search"), 0xCCCCCC));
+        content.add(new Line(nav("guide"), 0xCCCCCC));
         for (int id : new int[]{TEMPERATURE, THIRST, HUD_EDITOR, CONTROLS, FISHING_SETTINGS, QUALITY, TOOLS}) {
             content.add(new Line(tr("entry." + id), 0xFFFFFF));
             content.add(new Line(tr("guide." + id), 0xCCCCCC));
@@ -402,15 +435,10 @@ public final class CEQoLConfigScreen extends GuiScreen {
     }
 
     private void drawHeadings() {
-        drawString(fontRenderer, fit(fontRenderer, tr("title"), panelWidth - 2 * PADDING - guideWidth - toolsWidth - 4 - GUTTER),
+        drawString(fontRenderer, fit(fontRenderer, twoColumns ? tr("title") : "CE QoL", panelWidth - 2 * PADDING - guideWidth - toolsWidth - shortcutWidth - 12),
                 panelX + PADDING, panelY + 10, 0xFFFFFF);
         if (twoColumns && !showResults) {
-            for (int group = 0; group < GROUPS.length; group++) {
-                int x = columnX(group);
-                drawString(fontRenderer, fit(fontRenderer, tr(GROUP_KEYS[group]), columnWidth),
-                    x, panelY + 57, INK);
-                drawRect(x, panelY + 67, x + columnWidth, panelY + 68, 0xAA808080);
-            }
+            drawString(fontRenderer,fit(fontRenderer,nav("hint"),panelWidth-2*PADDING),panelX+PADDING,panelY+57,MUTED_INK);
         }
         int dividerY = panelY + footerTop - 4;
         drawRect(panelX + PADDING, dividerY, panelX + panelWidth - PADDING, dividerY + 1, 0xAA808080);

@@ -17,6 +17,7 @@ public final class ClientToolsScreen extends GuiScreen {
     private static final SoundPreset[] PRESETS = SoundPreset.values();
     private int group = -1;
     private final GuiScreen parent;
+    private final ToolSwitch focus;
     private ToolSettings draft = ToolSettings.live.copy();
     private final List<GuiTextField> fields = new ArrayList<>();
     private final String[] recent = ClientTools.recentSounds();
@@ -26,13 +27,18 @@ public final class ClientToolsScreen extends GuiScreen {
     private String pendingList, distance, opacity, color;
 
     public ClientToolsScreen(GuiScreen parent, int tab) {
+        this(parent,tab,null);
+    }
+
+    public ClientToolsScreen(GuiScreen parent, int tab, ToolSwitch focus) {
+        this.focus=focus;
         this.parent = parent;
         this.tab = tab == 8 ? 4 : tab == 7 ? 3 : Math.max(0, Math.min(tab, 2));
         if (tab >= 3 && tab <= 6) group = tab - 3;
     }
 
     private String tr(String key, Object... args) { return I18n.format("ceqol.tools." + key, args); }
-    private int y(int i) { return top + 46 + row * i; }
+    private int y(int i) { return top + 46 + row * (focus==ToolSwitch.AUTO_ROLL?0:i); }
 
     @Override public void initGui() {
         if (!captured) {
@@ -44,9 +50,10 @@ public final class ClientToolsScreen extends GuiScreen {
         small = width < 258 || height < 200;
         span = Math.min(348, width - 16);
         row = Math.min(26, (height - 94) / 5);
-        top = Math.max(0, (height - 94 - row * 5) / 2);
+        int lines=focus==ToolSwitch.AUTO_ROLL?1:5;
+        top = Math.max(0, (height - 94 - row * lines) / 2);
         x = (width - span) / 2;
-        footer = y(5) + 20;
+        footer = top + 66 + row * lines;
         rebuild();
     }
 
@@ -83,12 +90,14 @@ public final class ClientToolsScreen extends GuiScreen {
         if (roster) { buildRoster(); return; }
         int third = (span - 8) / 3, half = (span - 4) / 2;
         int tabWidth = (span+4)/KEYS.length-4;
-        for (int i = 0; i < KEYS.length; ++i) button(10+i,x+i*(tabWidth+4),top+21,tabWidth,tr(KEYS[i])).selected(tab == i);
+        if (focus==null) for (int i = 0; i < KEYS.length; ++i) button(10+i,x+i*(tabWidth+4),top+21,tabWidth,tr(KEYS[i])).selected(tab == i);
         if (tab < 3) button(2, x, footer, third, tr("import"));
-        button(0, x+third+4, footer, third, I18n.format("ceqol.config.save")).primary();
-        button(1, x+2*(third+4), footer, third, I18n.format("gui.cancel"));
+        int saveWidth=tab>=3?half:third;
+        button(0, x+span-2*saveWidth-4, footer, saveWidth, I18n.format("ceqol.config.save")).primary();
+        button(1, x+span-saveWidth, footer, saveWidth, I18n.format("gui.cancel"));
         if (tab == 4) {
             for (ToolSettings.Action a : ACTIONS) {
+                if (focus!=null && a!=ToolSettings.Action.AUTO) continue;
                 int i = a.ordinal();
                 button(70+i,x,y(i),half,tr(a.name()));
                 if (QuickActions.key(a)!=null)
@@ -106,6 +115,7 @@ public final class ClientToolsScreen extends GuiScreen {
             button(43, x+half+4, y(1), 20, "-");
             button(44, x+span-20, y(1), 20, "+");
             button(45, x, y(2), half, tr("mobs.blightToggle"));
+            if (focus!=null) ConfigButton.highlight(buttonList,focus==ToolSwitch.RARE?40:focus==ToolSwitch.CHAMPION?42:45);
             button(46, x+half+4, y(2), half, tr("mobs.notify"));
             button(47, x, y(3), half, tr("mobs.labels"));
             button(60, x, y(4), half, tr("mobs.boxes"));
@@ -258,7 +268,8 @@ public final class ClientToolsScreen extends GuiScreen {
         }
         if (b.id >= 80 && b.id < 85) {
             remember();
-            mc.displayGuiScreen(new GuiControls(this,mc.gameSettings));
+            mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.ShortcutScreen(this,
+                    QuickActions.key(ACTIONS[b.id-80])));
             return;
         }
         if (b.id >= 10 && b.id <= 14) {
@@ -355,13 +366,17 @@ public final class ClientToolsScreen extends GuiScreen {
             drawTip(mx, my, status);
             return;
         }
-        drawCenteredString(fontRenderer, tr(roster ? "mobs.roster" : "title"), width/2,top+5,0xffffff);
+        drawCenteredString(fontRenderer, tr(roster ? "mobs.roster" : focus==null ? "title" : tab==4?"AUTO":KEYS[tab]), width/2,top+5,0xffffff);
+        if (focus!=null && !roster) {
+            String hint=tab==4 ? tr("roll.config") : tr(KEYS[tab]+".hint");
+            drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,hint,span),width/2,top+25,0xcccccc);
+        }
         if (tab < 3) line(tr(KEYS[tab]+".enable"),x,y(0),span-62,0xffffff);
         if (roster) {
             line(tr(draft.mobs.rare ? "mobs.choose" : "mobs.disabled"),x,top+21,span,0xffdf90);
         } else if (tab == 4) {
             int half=(span-4)/2;
-            line(tr("offers"),x+half+5,y(1),half-1,0xdddddd);
+            if (focus==null) line(tr("offers"),x+half+5,y(1),half-1,0xdddddd);
             line(tr("limit"),x+half+5,y(2),half-36,0xdddddd);
         } else if (tab == 3) {
             int half = (span-4)/2;

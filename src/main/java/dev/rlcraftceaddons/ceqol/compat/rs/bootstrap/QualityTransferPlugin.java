@@ -18,12 +18,14 @@ import org.apache.logging.log4j.LogManager;
 @IFMLLoadingPlugin.TransformerExclusions({"dev.rlcraftceaddons.ceqol.compat.rs.bootstrap.",
         "dev.rlcraftceaddons.ceqol.compat.freecam.bootstrap.",
         "dev.rlcraftceaddons.ceqol.compat.glow.bootstrap.",
-        "dev.rlcraftceaddons.ceqol.compat.ime.bootstrap."})
+        "dev.rlcraftceaddons.ceqol.compat.ime.bootstrap.",
+        "dev.rlcraftceaddons.ceqol.compat.client.bootstrap."})
 public final class QualityTransferPlugin implements IFMLLoadingPlugin {
     @Override
     public String[] getASMTransformerClass() {
         return new String[]{TransferTransformer.class.getName(), FreeCamCullingTransformer.class.getName(),
-                ImeTextFieldTransformer.class.getName(), MobGlowTransformer.class.getName()};
+                ImeTextFieldTransformer.class.getName(), MobGlowTransformer.class.getName(),
+                "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ClientExtrasTransformer"};
     }
 
     @Override

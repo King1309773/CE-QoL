@@ -1,3 +1,5 @@
+key.sdtemperaturehud.analysis=Show temperature analysis
+key.categories.sdtemperaturehud=SimpleDifficulty Temperature HUD
 sdtemperaturehud.preview.open=Live appearance preview
 sdtemperaturehud.preview.title=HUD appearance preview
 sdtemperaturehud.preview.tab.0=Size

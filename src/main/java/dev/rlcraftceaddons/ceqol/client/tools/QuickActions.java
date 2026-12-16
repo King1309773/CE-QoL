@@ -18,7 +18,7 @@ import static dev.rlcraftceaddons.ceqol.client.tools.ToolSettings.Action;
 
 public final class QuickActions {
     private static final Map<Action,KeyBinding> KEYS=new EnumMap<>(Action.class);
-    private static final ClientTools.Owner POINT_OWNER=new ClientTools.Owner("debrisclient",
+    static final ClientTools.Owner POINT_OWNER=new ClientTools.Owner("debrisclient",
             "com.github.debris.debrisclient.config.DCConfig","FastWaypoint");
     private final DetachedView camera=new DetachedView();
     private GuiButton pointButton;

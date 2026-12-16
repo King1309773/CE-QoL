@@ -34,7 +34,7 @@ public final class QualityRecipeTransfer {
         if (grid.getGridType() != GridType.CRAFTING) return;
         // Dedicated servers can run the coremod hook without CE QoL's client pre-init.
         FeatureConfig.get();
-        if (!Feature.RS_QUALITY_TRANSFER.enabled()) return;
+        if (!Feature.RS_QUALITY_TRANSFER.enabled() && !Feature.BAUBLE_REFILL.enabled()) return;
 
         InventoryCrafting matrix = grid.getCraftingMatrix();
         InventoryCrafting preview = null;
@@ -45,6 +45,14 @@ public final class QualityRecipeTransfer {
                 continue;
             }
 
+            // A bauble-only setup has no reason to scan storage for other ingredients.
+            if (!Feature.RS_QUALITY_TRANSFER.enabled()) {
+                boolean applicable=false;
+                for (ItemStack sample:samples) {
+                    if (!sample.isEmpty() && BaubleRefill.isBauble(sample)) { applicable=true; break; }
+                }
+                if (!applicable) continue;
+            }
             if (preview == null) preview = previewOf(matrix, recipe);
             ItemStack replacement = fromNetwork(network, player, preview, slot, samples);
             if (replacement.isEmpty()) {
@@ -127,7 +135,13 @@ public final class QualityRecipeTransfer {
     private static boolean matches(InventoryCrafting preview, int slot, ItemStack[] samples,
                                    ItemStack candidate, World world, boolean untaggedSamples) {
         NBTTagCompound tag = candidate.getTagCompound();
-        if (candidate.isEmpty() || tag == null) return false;
+        if (candidate.isEmpty()) return false;
+        if (Feature.BAUBLE_REFILL.enabled() && BaubleRefill.isBauble(candidate)) {
+            for (ItemStack sample : samples) {
+                if (BaubleRefill.sameType(sample, candidate) && sameRecipe(preview,slot,world,sample,candidate)) return true;
+            }
+        }
+        if (!Feature.RS_QUALITY_TRANSFER.enabled() || tag == null) return false;
         // Every viable candidate has a Quality key. Additional keys cannot match
         // any of these alternatives, so skip the entire per-sample comparison.
         if ((untaggedSamples && tag.getSize() > 1) || !tag.hasKey(QUALITY, 10)) return false;
@@ -154,20 +168,24 @@ public final class QualityRecipeTransfer {
             if (!sample.getItem().isDamageable()) flags |= IComparer.COMPARE_DAMAGE;
             if (!API.instance().getComparer().isEqual(comparisonSample, normalized, flags)) continue;
 
-            // Fill unavailable slots in the preview with JEI samples. Verify the real
-            // candidate selects the same recipe before taking anything from storage.
-            ItemStack previous = preview.getStackInSlot(slot);
-            try {
-                preview.setInventorySlotContents(slot, ItemHandlerHelper.copyStackWithSize(sample, 1));
-                IRecipe expected = CraftingManager.findMatchingRecipe(preview, world);
-                if (expected == null) continue;
-                preview.setInventorySlotContents(slot, ItemHandlerHelper.copyStackWithSize(candidate, 1));
-                if (CraftingManager.findMatchingRecipe(preview, world) == expected) return true;
-            } finally {
-                preview.setInventorySlotContents(slot, previous);
-            }
+            if (sameRecipe(preview,slot,world,sample,candidate)) return true;
         }
         return false;
+    }
+
+    // Fill unavailable slots in the preview with JEI samples. Verify the real
+    // candidate selects the same recipe before taking anything from storage.
+    private static boolean sameRecipe(InventoryCrafting preview,int slot,World world,ItemStack sample,ItemStack candidate) {
+        ItemStack previous = preview.getStackInSlot(slot);
+        try {
+            preview.setInventorySlotContents(slot, ItemHandlerHelper.copyStackWithSize(sample, 1));
+            IRecipe expected = CraftingManager.findMatchingRecipe(preview, world);
+            if (expected == null) return false;
+            preview.setInventorySlotContents(slot, ItemHandlerHelper.copyStackWithSize(candidate, 1));
+            return CraftingManager.findMatchingRecipe(preview, world) == expected;
+        } finally {
+            preview.setInventorySlotContents(slot, previous);
+        }
     }
 
     private static ItemStack withoutQuality(ItemStack stack) {

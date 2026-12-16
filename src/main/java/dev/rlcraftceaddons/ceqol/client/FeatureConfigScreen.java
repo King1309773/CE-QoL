@@ -26,7 +26,12 @@ final class FeatureConfigScreen extends GuiScreen {
             Feature.MOB_DROP_LOOKUP_SHORTCUT, Feature.SCRIPTED_DROPS, Feature.LYCANITES_DROPS, Feature.LOOT_TABLE_DROPS,
             Feature.TEMPERATURE_WARNINGS_ONLY, Feature.FISHING_ROD_ONLY,
             Feature.FISHING_WATER_HINT, Feature.FISHING_SUMMARY, Feature.TEMPERATURE_ITEM_TOOLTIP,
-            Feature.RS_QUALITY_TRANSFER, Feature.CHINESE_TRANSLATIONS, Feature.FULLSCREEN_IME);
+            Feature.RS_QUALITY_TRANSFER, Feature.CHINESE_TRANSLATIONS, Feature.FULLSCREEN_IME,
+            Feature.HEI_PINYIN, Feature.HEI_COMMENTS, Feature.SETTINGS_PINYIN, Feature.SETTINGS_COMMENTS,
+            Feature.HIDE_NAUSEA, Feature.HIDE_BLINDNESS, Feature.SHOW_INVISIBLE_MOBS,
+            Feature.XAERO_BIOMES, Feature.EXTRA_TOOLTIPS,
+            Feature.BAUBLE_REFILL, Feature.BAUBLE_REROLL, Feature.SCROLL_TOOLTIPS,
+            Feature.WARN_WITHER, Feature.WARN_GORGON, Feature.WARN_ELDER);
     private static final int SAVE = 0, CANCEL = 1, PREVIOUS = 2, NEXT = 3, FIRST_FEATURE = 10;
     private final GuiScreen parent;
     private final Feature searchTarget;
@@ -66,7 +71,8 @@ final class FeatureConfigScreen extends GuiScreen {
         rowHeight = panelWidth >= 304 ? 26 : 30;
         rows = Math.min(8, Math.max(1, (height - 53 - listTop) / rowHeight));
         if (revealSearchTarget) {
-            page = FEATURES.indexOf(searchTarget) / rows;
+            page = 0;
+            while (page + 1 < pages() && start(page + 1) <= FEATURES.indexOf(searchTarget)) page++;
         }
         page = Math.min(page, pages() - 1);
         int split = (panelWidth - 6) / 2;
@@ -77,8 +83,8 @@ final class FeatureConfigScreen extends GuiScreen {
             addButton(new ConfigButton(PREVIOUS, left, height - 53, 26, 16, "<")).enabled = page > 0;
             addButton(new ConfigButton(NEXT, left + panelWidth - 26, height - 53, 26, 16, ">")).enabled = page + 1 < pages();
         }
-        for (int row = 0; row < rows && page * rows + row < FEATURES.size(); row++) {
-            Feature feature = FEATURES.get(page * rows + row);
+        for (int row = 0; row < rowCount(); row++) {
+            Feature feature = FEATURES.get(start(page) + row);
             boolean on = draft.contains(feature);
             addButton(new ConfigButton(FIRST_FEATURE + feature.ordinal(), left + panelWidth - 52,
                     listTop + row * rowHeight + (rowHeight - 20) / 2,
@@ -100,6 +106,16 @@ final class FeatureConfigScreen extends GuiScreen {
     private static String switchLabel(boolean on) { return I18n.format(on ? "options.on" : "options.off"); }
 
     private int pages() { return (FEATURES.size() + rows - 1) / rows; }
+
+    // Avoid a single switch on the last page in short windows.
+    private int start(int index) {
+        if (index == pages()-1 && rows >= 3 && FEATURES.size()%rows==1) return FEATURES.size()-3;
+        return index * rows;
+    }
+
+    private int rowCount() {
+        return (page + 1 == pages() ? FEATURES.size() : start(page + 1)) - start(page);
+    }
 
     private void drawFeature(Feature feature, int y, boolean hovered) {
         State state = states.get(feature);
@@ -132,8 +148,8 @@ final class FeatureConfigScreen extends GuiScreen {
                 drawCenteredString(fontRenderer, ConfigButton.fit(fontRenderer, tr("first_use"), panelWidth),
                         width / 2, 26, 0xCCCCCC);
             }
-            for (int row = 0; row < rows && page * rows + row < FEATURES.size(); row++) {
-                Feature feature = FEATURES.get(page * rows + row);
+            for (int row = 0; row < rowCount(); row++) {
+                Feature feature = FEATURES.get(start(page) + row);
                 int y = listTop + row * rowHeight;
                 if (mouseX >= left && mouseX < left + panelWidth && mouseY >= y && mouseY < y + rowHeight - 2) hovered = feature;
                 drawFeature(feature, y, hovered == feature);
@@ -145,24 +161,40 @@ final class FeatureConfigScreen extends GuiScreen {
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
         if (hovered != null) {
-            State state = states.get(hovered);
-            List<String> tip = new ArrayList<>();
-            tip.add(tr(hovered.key));
-            tip.add(tr(hovered.key + ".help"));
-            tip.add(tr("defaults", switchLabel(hovered.defaultEnabled)));
-            if (state != State.ENABLED && state != State.DISABLED) tip.add(tr("state." + state.key));
-            tip.add(tr(timing(hovered)));
-            if (state == State.MISSING) tip.add(tr("state.missing_detail", dependencies.get(hovered)));
-            if (state == State.JER_HIDDEN) tip.add(tr("state.jer_hidden_detail"));
-            if (hovered.restart && hovered.enabled() != saved.contains(hovered)) {
-                tip.add(tr("state.restart_detail", switchLabel(hovered.enabled()), switchLabel(saved.contains(hovered))));
-            }
-            if (draft.contains(hovered) != saved.contains(hovered)) {
-                tip.add(tr("state.draft", switchLabel(saved.contains(hovered))));
-            }
+            List<String> tip=description(hovered,states.get(hovered),dependencies.get(hovered),
+                    saved.contains(hovered),draft.contains(hovered)!=saved.contains(hovered));
             GuiUtils.drawHoveringText(ItemStack.EMPTY, tip,
                     mouseX, mouseY, width, height, Math.min(245, width - 12), fontRenderer);
         }
+    }
+
+    static List<String> description(Feature hovered,State state,String dependency,boolean stored,boolean changed) {
+        List<String> tip = new ArrayList<>();
+        tip.add(tr(hovered.key));
+        tip.add(tr(hovered.key + ".help"));
+        if (hovered == Feature.SETTINGS_PINYIN
+                || hovered == Feature.SETTINGS_COMMENTS
+                || hovered == Feature.HIDE_NAUSEA
+                || hovered == Feature.HIDE_BLINDNESS
+                || hovered == Feature.SHOW_INVISIBLE_MOBS
+                || hovered == Feature.XAERO_BIOMES
+                || hovered == Feature.EXTRA_TOOLTIPS) tip.add(tr("debrisNote"));
+        if (hovered==Feature.BAUBLE_REFILL || hovered==Feature.BAUBLE_REROLL) tip.add(tr("baubleNote"));
+        if (hovered==Feature.SCROLL_TOOLTIPS) tip.add(tr("blueNote"));
+        if (hovered==Feature.WARN_WITHER || hovered==Feature.WARN_GORGON || hovered==Feature.WARN_ELDER)
+            tip.add(tr("spawnerNote",dev.rlcraftceaddons.ceqol.client.tools.ToolSettings.highlightRange()));
+        tip.add(tr("defaults", switchLabel(hovered.defaultEnabled)));
+        if (state != State.ENABLED && state != State.DISABLED) tip.add(tr("state." + state.key));
+        tip.add(tr(timing(hovered)));
+        if (state == State.MISSING) tip.add(tr("state.missing_detail", dependency));
+        if (state == State.JER_HIDDEN) tip.add(tr("state.jer_hidden_detail"));
+        if (hovered.restart && hovered.enabled() != stored) {
+            tip.add(tr("state.restart_detail", switchLabel(hovered.enabled()), switchLabel(stored)));
+        }
+        if (changed) {
+            tip.add(tr("state.draft", switchLabel(stored)));
+        }
+        return tip;
     }
 
     private String status() {
@@ -174,7 +206,7 @@ final class FeatureConfigScreen extends GuiScreen {
         return listTop > 30 ? "" : tr("hint");
     }
 
-    private static String timing(Feature feature) {
+    static String timing(Feature feature) {
         if (feature.restart) return "restart";
         return feature == Feature.RS_QUALITY_TRANSFER ? "rs_scope" : "live";
     }

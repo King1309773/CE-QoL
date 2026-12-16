@@ -96,6 +96,9 @@ public final class DropsSmoke implements IModPlugin {
     private static final String TEXT = "ceqol.scripted_drops.";
     private static final String LYCANITES_TEXT = "ceqol.lycanites_drops.";
     private static IJeiRuntime runtime;
+    private final HelpersSmoke helpers=Boolean.getBoolean("drops.helpers") ? new HelpersSmoke() : null;
+    private int extrasStage, extrasTicks;
+    private float extrasFog;
 
     private final List<String> failures = new ArrayList<>();
     private final FreeCamSmoke freeCam = Boolean.getBoolean("drops.checkFreeCam") ? new FreeCamSmoke() : null;
@@ -124,6 +127,16 @@ public final class DropsSmoke implements IModPlugin {
     public void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
+        if (helpers!=null) {
+            try { if (helpers.tick(mc)) finish(mc); }
+            catch (Throwable ex) { ex.printStackTrace(); failures.add("helpers "+ex); finish(mc); }
+            return;
+        }
+        if (extrasStage>0) {
+            try { checkExtrasWorld(mc); }
+            catch (Throwable ex) { ex.printStackTrace(); failures.add("client extras world "+ex); finish(mc); }
+            return;
+        }
         if (actions!=null) {
             try { if(actions.tick(mc))finish(mc); }
             catch(Throwable ex) { ex.printStackTrace(); failures.add("actions "+ex); finish(mc); }
@@ -167,6 +180,33 @@ public final class DropsSmoke implements IModPlugin {
 
         try {
             if (capture == 0) {
+                if (Boolean.getBoolean("drops.checkExtras")) {
+                    run("Client extras UI", () -> checkExtrasPage(mc));
+                    run("Client extras search", () -> checkExtrasSearch());
+                    run("Client extras tooltip and biome", () -> checkExtrasItems());
+                    if (Boolean.getBoolean("drops.noDebris") && failures.isEmpty()) {
+                        require(mc.gameSettings.getSoundLevel(net.minecraft.util.SoundCategory.MASTER)==0,"not muted");
+                        mc.gameSettings.pauseOnLostFocus=false;
+                        mc.mouseHelper=new net.minecraft.util.MouseHelper() {
+                            @Override public void grabMouseCursor() {}
+                            @Override public void ungrabMouseCursor() {}
+                            @Override public void mouseXYChange() { deltaX=deltaY=0; }
+                        };
+                        net.minecraft.world.WorldSettings world=new net.minecraft.world.WorldSettings(6953L,
+                                net.minecraft.world.GameType.CREATIVE,false,false,net.minecraft.world.WorldType.FLAT);
+                        world.setGeneratorOptions("3;minecraft:bedrock;1;");
+                        extrasStage=1;
+                        mc.launchIntegratedServer("ceqol-extras-"+System.currentTimeMillis(),"CE QoL extras",world);
+                        return;
+                    }
+                    finish(mc);
+                    return;
+                }
+                if (Boolean.getBoolean("drops.checkShortcutConflicts")) {
+                    run("Tab shortcut conflict review", () -> checkShortcuts(mc));
+                    finish(mc);
+                    return;
+                }
                 if (Boolean.getBoolean("drops.checkClientTools")) {
                     run("CE QoL tool import and live client precedence", this::checkClientTools);
                     finish(mc);
@@ -994,8 +1034,9 @@ public final class DropsSmoke implements IModPlugin {
         GuiScreen config = new CEQoLConfigScreen(parent);
         mc.displayGuiScreen(config);
         try {
-            GuiButton editor = button(config, CEQoLConfigScreen.HUD_EDITOR);
-            click(config, editor);
+            click(config,button(config,30));
+            config=mc.currentScreen;
+            click(config,categoryLink(config,"HUD_LAYOUT"));
             require(mc.currentScreen instanceof UnifiedHudEditor, "CE QoL did not open its HUD editor");
             GuiScreen screen = mc.currentScreen;
             Method bounds = UnifiedHudEditor.class.getDeclaredMethod("boundsFor", int.class);
@@ -1029,6 +1070,11 @@ public final class DropsSmoke implements IModPlugin {
         }
     }
 
+    static GuiButton categoryLink(GuiScreen page,String name)throws Exception {
+        for(Object e:Class.forName("dev.rlcraftceaddons.ceqol.client.SettingsSearch$Entry").getEnumConstants())
+            if(((Enum<?>)e).name().equals(name))return button(page,400+((Enum<?>)e).ordinal());
+        throw new AssertionError(name);
+    }
     static GuiButton button(GuiScreen screen, int id) {
         List<GuiButton> buttons = net.minecraftforge.fml.relauncher.ReflectionHelper.getPrivateValue(
                 GuiScreen.class, screen, "buttonList", "field_146292_n");
@@ -1057,6 +1103,189 @@ public final class DropsSmoke implements IModPlugin {
             }
         }
         throw new NoSuchMethodException(mapped);
+    }
+
+    static void shortcutShot(Minecraft mc,String name,int x,int y) throws Exception {
+        mc.getFramebuffer().bindFramebuffer(true);
+        mc.entityRenderer.setupOverlayRendering();
+        net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+        net.minecraft.client.renderer.GlStateManager.disableLighting();
+        net.minecraft.client.renderer.GlStateManager.disableDepth();
+        net.minecraft.client.renderer.GlStateManager.color(1,1,1,1);
+        mc.currentScreen.drawScreen(x,y,0);
+        org.lwjgl.opengl.GL11.glFinish();
+        File image = new File(System.getProperty("drops.captures"),name+".png");
+        java.awt.image.BufferedImage frame = ScreenShotHelper.createScreenshot(mc.displayWidth,mc.displayHeight,mc.getFramebuffer());
+        require(ImageIO.write(frame,"png",image),"Failed to capture shortcut UI");
+        for(int j=0;j<frame.getHeight();j+=4)
+            for(int i=0;i<frame.getWidth();i+=4)
+                if((frame.getRGB(i,j)&0xffffff)!=0) return;
+        throw new AssertionError("Empty frame: "+name);
+    }
+
+    private void checkExtrasWorld(Minecraft mc) throws Exception {
+        if (++extrasTicks>900) throw new AssertionError("world timeout "+extrasStage);
+        if (mc.world==null || mc.player==null || mc.currentScreen!=null || mc.getIntegratedServer()==null) return;
+        if (extrasStage==1) {
+            if (mc.player.ticksExisted<90) return;
+            mc.getIntegratedServer().addScheduledTask(()->{
+                net.minecraft.entity.player.EntityPlayerMP p=mc.getIntegratedServer().getPlayerList().getPlayers().get(0);
+                p.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.NAUSEA,500));
+                p.addPotionEffect(new net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.BLINDNESS,500));
+                System.out.println("EXTRAS_SERVER "+p.getActivePotionEffects());
+            });
+            mc.player.timeInPortal=0;
+            extrasStage=2;
+            extrasTicks=0;
+            return;
+        }
+        if (extrasTicks<22) return;
+        System.out.println("EXTRAS_CLIENT "+mc.player.getActivePotionEffects());
+        guiMethod(net.minecraft.client.renderer.EntityRenderer.class,"setupFog","func_78468_a",int.class,float.class)
+                .invoke(mc.entityRenderer,0,0.5f);
+        float fog=org.lwjgl.opengl.GL11.glGetFloat(org.lwjgl.opengl.GL11.GL_FOG_END);
+        System.out.println("EXTRAS_FOG end="+fog);
+        if (extrasStage==2) extrasFog=fog;
+        else require(fog<extrasFog,"blindness fog did not return");
+        net.minecraft.entity.monster.EntityZombie mob=new net.minecraft.entity.monster.EntityZombie(mc.world);
+        mob.setInvisible(true);
+        Object renderer=mc.getRenderManager().getEntityRenderObject(mob);
+        Method show=guiMethod(net.minecraft.client.renderer.entity.RenderLivingBase.class,"isVisible","func_193115_c",
+                net.minecraft.entity.EntityLivingBase.class);
+        boolean visible=(boolean)show.invoke(renderer,mob);
+        boolean on=extrasStage==2;
+        System.out.println("EXTRAS_RENDER on="+on+" visible="+visible+" portal="+mc.player.timeInPortal);
+        require(mob.isInvisible() && visible==on,"mob visibility or original state");
+        require(mc.player.isPotionActive(net.minecraft.init.MobEffects.BLINDNESS)
+                && mc.player.isPotionActive(net.minecraft.init.MobEffects.NAUSEA),"lost actual client effects");
+        require(on ? mc.player.timeInPortal==0 : mc.player.timeInPortal>0,"nausea distortion");
+        ItemStack book=net.minecraft.item.ItemEnchantedBook.getEnchantedItemStack(
+                new net.minecraft.enchantment.EnchantmentData(net.minecraft.init.Enchantments.SHARPNESS,3));
+        book.setRepairCost(7);
+        // LWJGL 3 polls the actual desktop key. Exercise the pressed path in the LWJGL 2 Forge fixture.
+        List<String> tooltip=book.getTooltip(mc.player,net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
+        require(!tooltip.toString().contains(I18n.format("ceqol.extra.cost",3)),"extra tooltip without sneak");
+        if (on) {
+            dev.rlcraftceaddons.ceqol.config.FeatureConfig settings=dev.rlcraftceaddons.ceqol.config.FeatureConfig.get();
+            java.util.EnumSet<Feature> changed=settings.saved();
+            changed.removeAll(Arrays.asList(Feature.HIDE_NAUSEA,Feature.HIDE_BLINDNESS,Feature.SHOW_INVISIBLE_MOBS,Feature.EXTRA_TOOLTIPS));
+            settings.save(changed);
+            extrasStage=3;
+            extrasTicks=0;
+        } else {
+            System.out.println("DROPS_SMOKE_PASS Client extras visual switches in world");
+            finish(mc);
+        }
+    }
+
+    private static void checkExtrasPage(Minecraft mc) throws Exception {
+        mc.displayGuiScreen(new CEQoLConfigScreen(mc.currentScreen));
+        click(mc.currentScreen,button(mc.currentScreen,35));
+        GuiScreen page=mc.currentScreen;
+        GuiButton first=button(page,10+Feature.HEI_PINYIN.ordinal());
+        shortcutShot(mc,"extras-page",0,0);
+        shortcutShot(mc,"extras-tip",first.x-20,first.y+5);
+        click(page,button(page,1));
+        click(mc.currentScreen,button(mc.currentScreen,31));
+        page=mc.currentScreen;
+        shortcutShot(mc,"extras-display",0,0);
+        GuiButton tip=button(page,10+Feature.EXTRA_TOOLTIPS.ordinal());
+        shortcutShot(mc,"extras-item",tip.x-20,tip.y+5);
+        click(page,button(page,1));
+    }
+
+    private static void checkExtrasSearch() throws Exception {
+        boolean debris=net.minecraftforge.fml.common.Loader.isModLoaded("debrisclient");
+        boolean hech=net.minecraftforge.fml.common.Loader.isModLoaded("hecharacters");
+        require(debris!=Boolean.getBoolean("drops.noDebris"),"Debris fixture");
+        System.out.println("EXTRAS_MODS debris="+debris+" hech="+hech+" jech="+net.minecraftforge.fml.common.Loader.isModLoaded("jecharacters"));
+        for(String query:new String[]{"钻石","zuanshi","zs"}) {
+            List<Object> visible=Internal.getIngredientFilter().getFilteredIngredients(query);
+            boolean diamond=visible.stream().anyMatch(o->o instanceof ItemStack && ((ItemStack)o).getItem()==Items.DIAMOND);
+            System.out.println("EXTRAS_HEI "+query+" diamond="+diamond+" count="+visible.size());
+            require(diamond,"Diamond not found for "+query);
+        }
+        require(mezz.jei.search.PrefixInfo.get('#').getMode().name().equals("ENABLED"),"HEI tooltip disabled");
+        require(dev.rlcraftceaddons.ceqol.client.tools.SearchSupport.settingsMatch("钻石","zuanshi"),"Settings pinyin");
+        Class<?> widget=Class.forName("fi.dy.masa.malilib.gui.widgets.WidgetListConfigOptions");
+        Class<?> wrapper=Class.forName("fi.dy.masa.malilib.gui.GuiConfigsBase$ConfigOptionWrapper");
+        Class<?> config=Class.forName("fi.dy.masa.malilib.config.options.ConfigBoolean");
+        Object option=config.getConstructor(String.class,boolean.class,String.class).newInstance("钻石",true,"绿色宝石");
+        Object row=wrapper.getConstructor(Class.forName("fi.dy.masa.malilib.config.options.IConfigBase")).newInstance(option);
+        Object list=widget.getConstructors()[0].newInstance(0,0,320,180,22,1.0f,false,null);
+        Method values=widget.getDeclaredMethod("getEntryStringsForFilter",wrapper);
+        values.setAccessible(true);
+        List<?> strings=(List<?>)values.invoke(list,row);
+        Method matches=Class.forName("fi.dy.masa.malilib.gui.widgets.WidgetListBase")
+                .getDeclaredMethod("matchesFilter",String.class,String.class);
+        matches.setAccessible(true);
+        boolean hit=(Boolean)matches.invoke(list,"钻石","zzznot|zuanshi");
+        System.out.println("EXTRAS_MALI "+strings+" match="+hit);
+        require(hit && strings.contains("绿色宝石"),"Missing MaLiLib matches");
+    }
+
+    private static void checkExtrasItems() throws Exception {
+        boolean debris=net.minecraftforge.fml.common.Loader.isModLoaded("debrisclient");
+        String plains=dev.rlcraftceaddons.ceqol.client.tools.VisualOptions.worldName(net.minecraft.init.Biomes.PLAINS,"Plains");
+        System.out.println("EXTRAS_BIOME "+plains);
+        require(plains.contains("平原"),"Missing Chinese biome name");
+        Method append=Class.forName("dev.rlcraftceaddons.ceqol.client.tools.ExtraTooltips")
+                .getDeclaredMethod("append",ItemStack.class,List.class);
+        append.setAccessible(true);
+        ItemStack book=net.minecraft.item.ItemEnchantedBook.getEnchantedItemStack(
+                new net.minecraft.enchantment.EnchantmentData(net.minecraft.init.Enchantments.SHARPNESS,3));
+        book.setRepairCost(7);
+        List<String> lines=new ArrayList<>();
+        append.invoke(null,book,lines);
+        System.out.println("EXTRAS_BOOK "+lines);
+        require(debris?lines.isEmpty():lines.size()>=3 && lines.get(0).contains("3") && lines.toString().contains("+7"),"Book rows");
+        ItemStack tome=new ItemStack(Item.getByNameOrId("xpbook:xp_tome"));
+        tome.setTagCompound(new net.minecraft.nbt.NBTTagCompound());
+        tome.getTagCompound().setInteger("xp",1395);
+        lines.clear();
+        append.invoke(null,tome,lines);
+        System.out.println("EXTRAS_XP "+lines);
+        require(debris?lines.isEmpty():lines.size()==1 && lines.get(0).contains("30"),"XP level");
+        require(!dev.rlcraftceaddons.ceqol.client.tools.VisualOptions.blindness(true)
+                && !dev.rlcraftceaddons.ceqol.client.tools.VisualOptions.nausea(true),"Potion switches");
+    }
+
+    private static void checkShortcuts(Minecraft mc) throws Exception {
+        GuiScreen home=new CEQoLConfigScreen(mc.currentScreen);
+        mc.displayGuiScreen(home);
+        require(button(home,19).displayString.contains("1"),"expected one conflicted shortcut");
+        shortcutShot(mc,"shortcut-home",0,0);
+        click(home,button(home,19));
+        GuiScreen view=mc.currentScreen;
+        List<?> rows=(List<?>)field(view.getClass(),"rows").get(view);
+        require(rows.size()==8,"expected all eight shortcuts, got "+rows.size());
+        Object first=rows.get(0);
+        net.minecraft.client.settings.KeyBinding target=(net.minecraft.client.settings.KeyBinding)
+                field(first.getClass(),"binding").get(first);
+        int free=field(first.getClass(),"suggestion").getInt(first);
+        List<?> others=(List<?>)field(first.getClass(),"conflicts").get(first);
+        Set<String> names=new LinkedHashSet<>();
+        for(Object o:others) names.add(((net.minecraft.client.settings.KeyBinding)o).getKeyDescription());
+        System.out.println("SHORTCUT_CHECK "+target.getKeyDescription()+" others="+names+" free="+free);
+        require(target.getKeyDescription().equals("key.sdtemperaturehud.analysis") && target.getKeyCode()==15
+                && names.contains("key.playerlist") && names.contains("key.refinedstorage.focusSearchBar")
+                && free==Keyboard.KEY_HOME,"unexpected Tab conflict or recommendation");
+        GuiButton key=button(view,100);
+        shortcutShot(mc,"shortcut-review",0,0);
+        shortcutShot(mc,"shortcut-tooltip",key.x+key.width/2,key.y+9);
+        click(view,button(view,200));
+        shortcutShot(mc,"shortcut-confirm",0,0);
+        click(mc.currentScreen,button(mc.currentScreen,1));
+        require(target.getKeyCode()==15,"cancel changed Tab");
+        click(view,button(view,200));
+        click(mc.currentScreen,button(mc.currentScreen,0));
+        require(target.getKeyCode()==free,"recommendation not saved");
+        for(Object o:others) require(((net.minecraft.client.settings.KeyBinding)o).getKeyCode()==15,"changed other bindings");
+        shortcutShot(mc,"shortcut-saved",0,0);
+        click(view,button(view,1));
+        require(target.getKeyCode()==15,"undo failed");
+        click(view,button(view,0));
+        require(mc.currentScreen==home && button(home,19).displayString.contains("1"),"count not refreshed");
     }
 
     private static void checkLibrarian() throws Exception {

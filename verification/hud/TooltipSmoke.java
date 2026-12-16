@@ -239,9 +239,7 @@ public final class TooltipSmoke {
           if(!center.getClass().getName().equals("dev.rlcraftceaddons.ceqol.client.CEQoLConfigScreen"))throw new AssertionError("Wrong ceqol config GUI");
           System.out.println("SMOKE_VISUAL_EDITOR_PASS initialized=true");stage=3;
         } else if(stage==3) {
-          capture("ceqol-config-center");List<GuiButton> list=buttons(screen);GuiButton temp=null;
-          for(GuiButton button:list)if(button.id==TEMP_BUTTON)temp=button;
-          if(temp==null)throw new AssertionError("Temperature entry button missing");
+          capture("ceqol-config-center");
           if (Boolean.getBoolean("smoke.expectConfigHome")) {
             checkConfigHome(mc, screen);
             if (Boolean.getBoolean("smoke.expectSettingsOnboarding")) {
@@ -254,16 +252,15 @@ public final class TooltipSmoke {
             }
             if (Boolean.getBoolean("smoke.expectPersonalBackup")) PersonalBackupSmoke.check(mc, screen);
             if (Boolean.getBoolean("smoke.expectSettingsSearch")) checkSettingsSearch(mc, screen);
-            if (Boolean.getBoolean("smoke.expectFeatureSwitches")) checkFeatureSwitches(mc, screen);
-            HudChecks.input(screen, "keyTyped", "func_73869_a", new Class[]{char.class, int.class},
-              '\0', org.lwjgl.input.Keyboard.KEY_TAB);
-            HudChecks.input(screen, "keyTyped", "func_73869_a", new Class[]{char.class, int.class},
-              '\r', org.lwjgl.input.Keyboard.KEY_RETURN);
-          } else {
-            action(screen, temp, list);
+            if (Boolean.getBoolean("smoke.expectFeatureSwitches")) {
+              checkFeatureSwitches(mc, screen);
+              verifyCategorySave(mc,screen);
+            }
+            click(screen,12);
           }
+          openBySearch(screen,1);
           if(!mc.currentScreen.getClass().getName().equals("dev.rlcraftceaddons.sdtemperaturehud.client.config.GuiHudConfig"))throw new AssertionError("Temperature entry did not open GuiHudConfig: "+mc.currentScreen.getClass().getName());
-          System.out.println("SMOKE_CONFIG_CENTER_PASS temperatureButton="+temp.id);stage=4;
+          System.out.println("SMOKE_CONFIG_CENTER_PASS temperatureButton="+TEMP_BUTTON);stage=4;
         } else if(stage==4) {
           capture("temperature-config");
           if (Boolean.getBoolean("smoke.expectConfigButtons")) {
@@ -283,9 +280,7 @@ public final class TooltipSmoke {
           System.out.println("SMOKE_TEMPERATURE_CONFIG_PASS worldNull="+(mc.world==null));
           mc.displayGuiScreen((GuiScreen)Class.forName("dev.rlcraftceaddons.ceqol.client.CEQoLConfigScreen").getConstructor(GuiScreen.class).newInstance(new GuiMainMenu()));stage=5;
         } else if(stage==5) {
-          List<GuiButton> list=buttons(screen);GuiButton thirst=null;
-          for(GuiButton button:list)if(button.id==3)thirst=button;
-          if(thirst==null)throw new AssertionError("Thirst entry button missing");action(screen,thirst,list);
+          openBySearch(screen,3);
           if(!mc.currentScreen.getClass().getName().equals("dev.rlcraftceaddons.ceqol.client.ThirstPreviewConfigScreen"))throw new AssertionError("Thirst panel not shown");
           System.out.println("SMOKE_THIRST_ENTRY_PASS id=3");stage=6;
         } else if(stage==6) {
@@ -346,8 +341,7 @@ public final class TooltipSmoke {
           System.out.println("SMOKE_THIRST_DRAFT_PASS cancel=true escape=true resize=true save=true unchangedNoWrite=true");
           mc.displayGuiScreen((GuiScreen)Class.forName("dev.rlcraftceaddons.ceqol.client.CEQoLConfigScreen").getConstructor(GuiScreen.class).newInstance(new GuiMainMenu()));stage=7;
         } else if(stage==7) {
-          List<GuiButton> list=buttons(screen);GuiButton autofish=null;for(GuiButton button:list)if(button.id==5)autofish=button;
-          if(autofish==null)throw new AssertionError("AutoFish entry ID5 missing");action(screen,autofish,list);
+          openBySearch(screen,5);
           if(!mc.currentScreen.getClass().getName().equals("dev.rlcraftceaddons.visualcontrols.client.VisualControlsScreen"))throw new AssertionError("AutoFish entry did not open original VisualControlsScreen");
           System.out.println("SMOKE_AUTOFISH_ENTRY_PASS id=5");stage=8;
         } else if(stage==8) {
@@ -676,49 +670,23 @@ public final class TooltipSmoke {
       int originalWidth = screen.width, originalHeight = screen.height;
       try {
         screen.setWorldAndResolution(mc, 320, 224);
-        assertHomeButtons(screen, 0, 1, 2, 3, 4, 5, 6, 7, 8);
-        if (!button(screen, 4).enabled) throw new AssertionError("Reforge settings shortcut is disabled");
-        screen.setWorldAndResolution(mc, 176, 200);
-        assertHomeButtons(screen, 0, 1, 3, 4, 8, 10, 11);
-        clickHomeTab(screen, 11);
-        assertHomeButtons(screen, 0, 2, 5, 6, 7, 10, 11);
-        clickHomeTab(screen, 10);
-        assertHomeButtons(screen, 0, 1, 3, 4, 8, 10, 11);
+        assertHomeButtons(screen,0,2,12,15,17,19,20,30,31,32,33,34,35,36,37);
+        screen.setWorldAndResolution(mc,176,200);
+        assertHomeButtons(screen,0,2,10,11,12,15,17,19,20,30,32,34,36);
+        capture("categories-small");
+        clickHomeTab(screen,11);
+        assertHomeButtons(screen,0,2,10,11,12,15,17,19,20,31,33,35,37);
+        clickHomeTab(screen,10);
         screen.setWorldAndResolution(mc, 128, 164);
         assertHomeButtons(screen, 0);
       } finally {
         screen.setWorldAndResolution(mc, originalWidth, originalHeight);
       }
+      checkCategories(mc,screen);
       System.out.println("SMOKE_CONFIG_HOME_PASS twoColumns=true narrowTabs=true tinyFallback=true localized=true");
     }
 
     private static void assertHomeButtons(GuiScreen screen, int... ids) throws Exception {
-      if (ids.length > 1 && Boolean.getBoolean("smoke.expectFeatureSwitches")) {
-        ids = Arrays.copyOf(ids, ids.length + 1);
-        ids[ids.length - 1] = 9;
-        Arrays.sort(ids);
-      }
-      if (ids.length > 1 && Boolean.getBoolean("smoke.expectSettingsSearch")) {
-        ids = Arrays.copyOf(ids, ids.length + 1);
-        ids[ids.length - 1] = 12;
-        Arrays.sort(ids);
-      }
-      if (ids.length > 1 && Boolean.getBoolean("smoke.expectPersonalBackup")) {
-        ids = Arrays.copyOf(ids, ids.length + 1);
-        ids[ids.length - 1] = 15;
-        Arrays.sort(ids);
-      }
-      if (ids.length > 1 && (Boolean.getBoolean("smoke.expectSettingsOnboarding")
-              || I18n.hasKey("ceqol.config.home.guide.button"))) {
-        ids = Arrays.copyOf(ids, ids.length + 1);
-        ids[ids.length - 1] = 17;
-        Arrays.sort(ids);
-      }
-      if (ids.length > 1 && I18n.hasKey("ceqol.tools.title")) {
-        ids = Arrays.copyOf(ids, ids.length + 1);
-        ids[ids.length - 1] = 18;
-        Arrays.sort(ids);
-      }
       List<GuiButton> controls = buttons(screen);
       int[] actual = controls.stream().mapToInt(button -> button.id).sorted().toArray();
       if (!Arrays.equals(actual, ids)) {
@@ -738,24 +706,157 @@ public final class TooltipSmoke {
       }
     }
 
+    private static void verifyCategorySave(Minecraft mc,GuiScreen home)throws Exception {
+      click(home,12); // Exit search results before selecting the reforge category.
+      EnumSet<Feature> before=FeatureConfig.get().saved();
+      Class<?> type=Class.forName("dev.rlcraftceaddons.ceqol.client.tools.ToolSwitch");
+      Object anvil=type.getField("ANVIL_LEVEL").get(null);
+      boolean original=(boolean)type.getMethod("enabled").invoke(anvil);
+      for(int i=0;i<2;i++){
+        click(home,32);
+        GuiScreen page=mc.currentScreen;
+        click(page,10+Feature.QUALITY_TARGET_PROTECTION.ordinal());
+        click(page,61);click(page,0);
+        GuiScreen review=mc.currentScreen;
+        click(review,0);
+        if(mc.currentScreen!=home)throw new AssertionError("Category confirmation");
+        if((boolean)type.getMethod("enabled").invoke(anvil)!=(i==0?!original:original))
+          throw new AssertionError("Tool save");
+        EnumSet<Feature> expected=before.clone();
+        if(i==0 && !expected.remove(Feature.QUALITY_TARGET_PROTECTION))expected.add(Feature.QUALITY_TARGET_PROTECTION);
+        if(!expected.equals(FeatureConfig.get().saved()))throw new AssertionError("Unrelated switch saved");
+      }
+      System.out.println("SMOKE_CATEGORY_SAVE_PASS mixedStores=true restored=true");
+    }
+
+    private static void checkCategories(Minecraft mc, GuiScreen home)throws Exception {
+      java.util.Set<Feature> switches=EnumSet.noneOf(Feature.class);
+      java.util.Set<Integer> tools=new java.util.HashSet<>();
+      HudChecks.input(home,"keyTyped","func_73869_a",new Class[]{char.class,int.class},'\0',Keyboard.KEY_TAB);
+      HudChecks.input(home,"keyTyped","func_73869_a",new Class[]{char.class,int.class},'\r',Keyboard.KEY_RETURN);
+      for(int id=30;id<38;id++) {
+        if(id!=30)click(home,id);
+        GuiScreen page=mc.currentScreen;
+        if(!page.getClass().getSimpleName().equals("CategoryScreen"))throw new AssertionError("Wrong category "+id);
+        capture("category-"+id);
+        if(id==30){
+          click(page,buttons(page).stream().filter(b->b.id>=400&&b.id<600).findFirst().get().id);
+          if(!mc.currentScreen.getClass().getSimpleName().equals("GuiHudConfig"))throw new AssertionError("HUD link");
+          mc.displayGuiScreen(page);
+        }
+        if(id==31){
+          int pin=buttons(page).stream().filter(b->b.id>=200&&b.id<400).findFirst().get().id;
+          click(page,pin);click(page,1);click(home,20);
+          capture("category-favorites");
+          click(mc.currentScreen,pin); click(mc.currentScreen,1);click(home,id);page=mc.currentScreen;
+          int first=10+Feature.EXTRA_TOOLTIPS.ordinal();
+          click(page,first); click(page,4); button(page,first);
+          click(page,4); click(page,5);
+          if(button(page,0).enabled)throw new AssertionError("Reset did not restore defaults");
+        }
+        if(id==32){
+          click(page,10+Feature.QUALITY_PANEL.ordinal());
+          click(page,61);
+          click(page,0);capture("category-review");
+          if(!mc.currentScreen.getClass().getSimpleName().equals("SettingsChangesScreen"))
+            throw new AssertionError("Missing category review");
+          click(mc.currentScreen,1);click(page,5);
+          if(button(page,0).enabled)throw new AssertionError("Mixed reset failed");
+        }
+        if(id==33){
+          int key=buttons(page).stream().filter(b->b.id>=600).findFirst().get().id;
+          click(page,key);
+          if(!mc.currentScreen.getClass().getSimpleName().equals("ShortcutScreen"))throw new AssertionError("Key link");
+          mc.displayGuiScreen(page);
+        }
+        page.setWorldAndResolution(mc,208,210);
+        if(id==33)capture("category-small");
+        for(int step=0;step<12;step++){
+          for(GuiButton b:buttons(page)){
+            if(b.id>=10 && b.id<60 && !switches.add(Feature.values()[b.id-10]))throw new AssertionError("Duplicate feature "+b.id);
+            if(b.id>=60 && b.id<100 && !tools.add(b.id))throw new AssertionError("Duplicate tool "+b.id);
+            if(b.x<0 || b.y<0 || b.x+b.width>208 || b.y+b.height>210 || b.displayString.startsWith("ceqol."))
+              throw new AssertionError("Category layout "+id+" "+b.id);
+          }
+          if(buttons(page).stream().noneMatch(b->b.id==3&&b.enabled))break;
+          click(page,3);
+        }
+        click(page,1);
+      }
+      if(switches.size()!=Feature.values().length||tools.size()!=11)throw new AssertionError("Missing switches "+switches+" "+tools);
+      click(home,15);capture("category-backups");
+      GuiScreen backup=mc.currentScreen;
+      String[] pages={"PresetConfigScreen","PersonalBackupScreen","SharedSettingsScreen"};
+      int link=0;
+      for(GuiButton b:new java.util.ArrayList<>(buttons(backup)))if(b.id>=400 && b.id<600){
+        click(backup,b.id);
+        if(!mc.currentScreen.getClass().getSimpleName().equals(pages[link++]))throw new AssertionError("Backup route");
+        mc.displayGuiScreen(backup);
+      }
+      if(link!=pages.length)throw new AssertionError("Backup links");
+      click(backup,1);
+      System.out.println("SMOKE_CATEGORIES_PASS features="+switches.size()+" tools="+tools.size()+" favorites=true review=true");
+    }
+
+    private static void checkShortcuts(Minecraft mc, GuiScreen home) throws Exception {
+      if(!I18n.hasKey("ceqol.keys.title"))return;
+      capture("shortcuts-home");
+      querySettings(home,"改键");
+      click(home,settingsResults(home).get(0).id);
+      GuiScreen screen=mc.currentScreen;
+      if(!screen.getClass().getSimpleName().equals("ShortcutScreen"))throw new AssertionError("Wrong search target");
+      List<?> rows=(List<?>)HudChecks.field(screen,"rows");
+      if(rows.size()!=8)throw new AssertionError("Wrong shortcut count "+rows.size());
+      if(!I18n.hasKey("key.sdtemperaturehud.analysis") || !I18n.hasKey("key.categories.sdtemperaturehud"))
+          throw new AssertionError("Temperature shortcut is not localized");
+      net.minecraft.client.settings.KeyBinding key=(net.minecraft.client.settings.KeyBinding)HudChecks.field(rows.get(0),"binding");
+      int old=key.getKeyCode();
+      net.minecraft.client.renderer.GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
+      capture("shortcuts-list");
+      GuiButton first=button(screen,100);
+      capture("shortcuts-tip",first.x+4,first.y+6);
+      click(screen,100);
+      HudChecks.input(screen,"keyTyped","func_73869_a",new Class[]{char.class,int.class},' ',Keyboard.KEY_SPACE);
+      if(!button(mc.currentScreen,0).displayString.equals(I18n.format("ceqol.keys.share")))
+          throw new AssertionError("No warning for Space");
+      capture("shortcuts-share");
+      click(mc.currentScreen,1);
+      if(key.getKeyCode()!=old)throw new AssertionError("Cancel wrote binding");
+      click(screen,100);
+      HudChecks.input(screen,"mouseClicked","func_73864_a",new Class[]{int.class,int.class,int.class},1,1,4);
+      click(mc.currentScreen,0);
+      if(key.getKeyCode()!=-96)throw new AssertionError("Side button not saved");
+      click(screen,1);
+      if(key.getKeyCode()!=old)throw new AssertionError("Undo lost binding");
+      int w=screen.width,h=screen.height;
+      screen.setWorldAndResolution(mc,176,200);
+      click(screen,3);
+      if(!button(screen,2).enabled)throw new AssertionError("No second page");
+      screen.setWorldAndResolution(mc,w,h);
+      click(screen,0);
+      click(home,12);
+      System.out.println("SHORTCUT_SCREEN_PASS search=true conflict=true mouse=true undo=true paging=true");
+    }
+
     private static void checkSettingsSearch(Minecraft mc, GuiScreen home) throws Exception {
+      checkShortcuts(mc,home);
       String fishing = readCfg("ceqol.cfg"), thirst = readCfg("thirstpreview.cfg"), temp = readCfg("sdtemperaturehud.cfg");
       click(home, 4);
-      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.QUALITY_PANEL.ordinal());
+      requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.QUALITY_PANEL.ordinal());
       click(mc.currentScreen, 1);
       if (I18n.hasKey("ceqol.tools.title")) checkTools(mc,home);
       querySettings(home, "仅预警");
       click(home, settingsResults(home).get(0).id);
-      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.TEMPERATURE_WARNINGS_ONLY.ordinal());
+      requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.TEMPERATURE_WARNINGS_ONLY.ordinal());
       capture("hud-visibility-settings");
       click(mc.currentScreen, 1);
       querySettings(home, "仅持竿");
       click(home, settingsResults(home).get(0).id);
-      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.FISHING_ROD_ONLY.ordinal());
+      requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.FISHING_ROD_ONLY.ordinal());
       click(mc.currentScreen, 1);
       querySettings(home, "搜狗");
       click(home, settingsResults(home).get(0).id);
-      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.FULLSCREEN_IME.ordinal());
+      requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.FULLSCREEN_IME.ordinal());
       capture("fullscreen-ime-search");
       GuiButton ime = button(mc.currentScreen, 10 + Feature.FULLSCREEN_IME.ordinal());
       capture("fullscreen-ime-help", ime.x + 5, ime.y + 4);
@@ -782,14 +883,14 @@ public final class TooltipSmoke {
       click(mc.currentScreen, 4);
       querySettings(home, "重铸 概率");
       click(home, settingsResults(home).get(0).id);
-      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 11);
+      requireSearchTarget(mc.currentScreen, "CategoryScreen", 11);
       click(mc.currentScreen, 1);
 
       querySettings(home, "摘要");
       click(home, settingsResults(home).get(0).id);
       GuiScreen features = mc.currentScreen;
       features.setWorldAndResolution(mc, 208, 210);
-      requireSearchTarget(features, "FeatureConfigScreen", 17);
+      requireSearchTarget(features, "CategoryScreen", 17);
       click(features, 1);
       querySettings(home, "预警 闪烁");
       click(home, settingsResults(home).get(0).id);
@@ -798,11 +899,11 @@ public final class TooltipSmoke {
 
       querySettings(home, "装备温度");
       click(home, settingsResults(home).get(0).id);
-      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.TEMPERATURE_ITEM_TOOLTIP.ordinal());
+      requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.TEMPERATURE_ITEM_TOOLTIP.ordinal());
       click(mc.currentScreen, 1);
       querySettings(home, "准星");
       click(home, settingsResults(home).get(0).id);
-      requireSearchTarget(mc.currentScreen, "FeatureConfigScreen", 10 + Feature.MOB_DROP_LOOKUP_SHORTCUT.ordinal());
+      requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.MOB_DROP_LOOKUP_SHORTCUT.ordinal());
       click(mc.currentScreen, 1);
 
       int width = home.width, height = home.height;
@@ -997,6 +1098,12 @@ public final class TooltipSmoke {
           requireSearchTarget(tools,"ClientToolsScreen",14);
           if(query.equals("附魔规划")){
             for(int i=70;i<=74;i++) click(tools,i);
+            if(I18n.hasKey("ceqol.keys.title")) {
+              click(tools,83);
+              if(!mc.currentScreen.getClass().getSimpleName().equals("ShortcutScreen"))throw new AssertionError("shortcut focus");
+              click(mc.currentScreen,0);
+              if(mc.currentScreen!=tools)throw new AssertionError("lost tools draft");
+            }
             checkSource(tools,70,null,"Minecraft");
             checkSource(tools,71,null,"Minecraft");
             checkSource(tools,72,"reforge-source","Quality Tools");
@@ -1169,7 +1276,7 @@ public final class TooltipSmoke {
       }
       if (mc.currentScreen != home || !file.isFile()) throw new AssertionError("Feature settings were not saved");
       for (Feature feature : Feature.values()) {
-        if (feature.enabled() != feature.restart) throw new AssertionError("Incorrect effect timing: " + feature.key);
+        if (feature.enabled() != (feature.restart && feature.defaultEnabled)) throw new AssertionError("Incorrect effect timing: " + feature.key);
       }
       if (!FeatureConfig.get().saved().isEmpty()) throw new AssertionError("Disabled features were not persisted");
       Class<?> tileClass = Class.forName("com.tmtravlr.qualitytools.reforging.TileEntityReforgingStation");
@@ -1204,8 +1311,49 @@ public final class TooltipSmoke {
       FeatureConfig.get().save(EnumSet.of(Feature.QUALITY_PANEL, Feature.QUALITY_PREVIEW,
               Feature.RS_QUALITY_TRANSFER, Feature.FISHING_SUMMARY,
               Feature.TEMPERATURE_ITEM_TOOLTIP, Feature.MOB_DROP_LOOKUP_SHORTCUT, Feature.QUALITY_TARGET_NOTICE));
+      checkBookKey(mc);
       System.out.println("SMOKE_FEATURE_SWITCHES_PASS localized=" + Feature.values().length
               + " paged=true staged=true cancel=true save=true restartPending=true originalStation=true");
+    }
+
+    // Synthetic menu-only Forge player and local LWJGL 2 state. No OS input is sent.
+    private static void checkBookKey(Minecraft mc) throws Exception {
+      if(mc.player!=null || mc.world!=null)throw new AssertionError("Not at menu");
+      EnumSet<Feature> original=FeatureConfig.get().saved(), edited=original.clone();
+      edited.add(Feature.EXTRA_TOOLTIPS);
+      java.lang.reflect.Field buffer=Keyboard.class.getDeclaredField("keyDownBuffer");
+      buffer.setAccessible(true);
+      java.nio.ByteBuffer keys=(java.nio.ByteBuffer)buffer.get(null);
+      int code=mc.gameSettings.keyBindSneak.getKeyCode();
+      byte old=keys.get(code);
+      try {
+        net.minecraft.client.network.NetHandlerPlayClient handler=new net.minecraft.client.network.NetHandlerPlayClient(
+            mc,mc.currentScreen,new net.minecraft.network.NetworkManager(net.minecraft.network.EnumPacketDirection.CLIENTBOUND),
+            mc.getSession().getProfile());
+        net.minecraft.client.multiplayer.WorldClient sandbox=new net.minecraft.client.multiplayer.WorldClient(handler,
+            new net.minecraft.world.WorldSettings(52L,net.minecraft.world.GameType.SURVIVAL,false,false,
+            net.minecraft.world.WorldType.FLAT),0,net.minecraft.world.EnumDifficulty.NORMAL,mc.profiler);
+        mc.player=new net.minecraft.client.entity.EntityPlayerSP(mc,sandbox,handler,
+            new net.minecraft.stats.StatisticsManager(),new net.minecraft.stats.RecipeBook());
+        ItemStack book=net.minecraft.item.ItemEnchantedBook.getEnchantedItemStack(
+            new net.minecraft.enchantment.EnchantmentData(net.minecraft.init.Enchantments.SHARPNESS,3));
+        book.setRepairCost(7);
+        FeatureConfig.get().save(edited);
+        for(int step=0;step<3;step++) {
+          if(step==2)FeatureConfig.get().save(original);
+          keys.put(code,(byte)(step==0?0:1));
+          List<String> tip=book.getTooltip(mc.player,net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
+          boolean match=tip.toString().contains(I18n.format("ceqol.extra.cost",3));
+          if(match!=(step==1))throw new AssertionError("Extra tooltip step "+step+" "+tip);
+          if(step==1 && !tip.toString().contains(I18n.format("ceqol.extra.work",7,3)))
+            throw new AssertionError("Missing repair cost "+tip);
+        }
+        System.out.println("SMOKE_BOOK_KEY_PASS key="+code+" released=false held=true disabled=false");
+      } finally {
+        keys.put(code,old);
+        mc.player=null;
+        FeatureConfig.get().save(original);
+      }
     }
 
     private static void firstFeaturePage(GuiScreen page) throws Exception {
@@ -1276,7 +1424,22 @@ public final class TooltipSmoke {
         button.x + button.width / 2, button.y + button.height / 2, 0);
     }
 
+    static void openBySearch(GuiScreen screen,int id)throws Exception {
+      String name=I18n.format(id==4 ? "ceqol.features.qualityPanel":"ceqol.config.home.entry."+id);
+      querySettings(screen,name);
+      for(int page=0;page<30;page++){
+        for(GuiButton result:settingsResults(screen))if(result.displayString.equals(name)){
+          click(screen,result.id);return;
+        }
+        if(buttons(screen).stream().noneMatch(b->b.id==14&&b.enabled)) break;
+        click(screen,14);
+      }
+      throw new AssertionError("Missing search route "+name);
+    }
     private static void click(GuiScreen screen,int id) throws Exception {
+      if(screen instanceof CEQoLConfigScreen && (id==1 || id>=3 && id<=9 || id==18)){
+        openBySearch(screen,id);return;
+      }
       List<GuiButton> list=buttons(screen);for(GuiButton button:list)if(button.id==id){action(screen,button,list);return;}
       throw new AssertionError("Missing button "+id);
     }

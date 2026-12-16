@@ -8,7 +8,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 apply from: 'gradle/check-translations.gradle'
 
-version = '1.5.0'
+version = '1.6.0'
 group = 'dev.rlcraftceaddons'
 archivesBaseName = 'ceqol'
 sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
@@ -38,6 +38,7 @@ dependencies {
     compileOnly fg.deobf('local:xaerominimap-forge-1.12.2:26.6.0')
     compileOnly fg.deobf('local:xaeroworldmap-forge-1.12.2:1.47.0')
     testImplementation 'junit:junit:4.12'
+    testImplementation files('libs/xaeroworldmap-forge-1.12.2-1.47.0.jar', 'libs/HadEnoughItems_1.12.2-4.37.2.jar')
     testImplementation fg.deobf('local:xaerolib-forge-1.12.2:1.7.3')
     testImplementation fg.deobf('local:xaerominimap-forge-1.12.2:26.6.0')
 }

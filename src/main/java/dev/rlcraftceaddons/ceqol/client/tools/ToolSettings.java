@@ -15,11 +15,15 @@ public final class ToolSettings {
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final Pattern PART = Pattern.compile("[a-z0-9_./-]+");
     private static File file;
+    private static final String[] DEFAULT_ROLLS = {"hearty","menacing","violent"};
     static volatile ToolSettings live = new ToolSettings();
     final MobOptions mobs = new MobOptions();
     enum Action { PLAN, PREVIEW, AUTO, CAMERA, POINT }
     final EnumSet<Action> actions = EnumSet.noneOf(Action.class);
     int attempts = 16;
+    final Set<String> rollTargets = new LinkedHashSet<>(Arrays.asList(DEFAULT_ROLLS));
+    int rollLimit = 16;
+    public static int highlightRange() { return live.range; }
 
     public static int autoLimit() { return live.actions.contains(Action.AUTO) ? live.attempts : 0; }
     boolean containers, skipOpened = true, anvil, mute, muteAnvil, muteAegis;
@@ -47,6 +51,9 @@ public final class ToolSettings {
         t.anvil = c.get("anvil", "showCost", false).getBoolean();
         t.mobs.read(c);
         for (Action a : Action.values()) if (c.get("actions",a.name(),false).getBoolean()) t.actions.add(a);
+        t.rollLimit = c.getInt("limit","baubleReforge",16,1,64,"");
+        t.rollTargets.clear();
+        t.rollTargets.addAll(Arrays.asList(c.get("baubleReforge","targets",DEFAULT_ROLLS).getStringList()));
         t.attempts = c.getInt("attempts","actions",16,1,64,"");
         t.mute = c.get("sounds", "enabled", false).getBoolean();
         t.muteAnvil = c.get("sounds", "anvil", false).getBoolean();
@@ -70,6 +77,9 @@ public final class ToolSettings {
         t.mobs.copyFrom(mobs);
         t.actions.addAll(actions);
         t.attempts = attempts;
+        t.rollLimit = rollLimit;
+        t.rollTargets.clear();
+        t.rollTargets.addAll(rollTargets);
         return t;
     }
 
@@ -100,7 +110,7 @@ public final class ToolSettings {
     }
 
     private boolean same(ToolSettings other) {
-        return actions.equals(other.actions) && attempts == other.attempts
+        return rollLimit == other.rollLimit && rollTargets.equals(other.rollTargets) && actions.equals(other.actions) && attempts == other.attempts
                 && mobs.same(other.mobs) && containers == other.containers && skipOpened == other.skipOpened && range == other.range
                 && opacity == other.opacity && color == other.color && blocks.equals(other.blocks)
                 && anvil == other.anvil && mute == other.mute && muteAegis == other.muteAegis
@@ -111,6 +121,8 @@ public final class ToolSettings {
         if (containers && blocks.isEmpty()) throw new IllegalArgumentException("blocks");
         ConfigFileStore.write(file, c -> {
             mobs.write(c);
+            c.get("baubleReforge","limit",16).set(rollLimit);
+            c.get("baubleReforge","targets",DEFAULT_ROLLS).set(rollTargets.toArray(new String[0]));
             for (Action a : Action.values()) c.get("actions",a.name(),false).set(actions.contains(a));
             c.get("actions","attempts",16).set(attempts);
             c.get("containers", "enabled", false).set(containers);

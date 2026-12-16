@@ -302,21 +302,23 @@ final class SharedSettingsSmoke {
 
     private static void openSharedSettings(Minecraft mc) throws Exception {
         mc.displayGuiScreen(new CEQoLConfigScreen(mc.currentScreen));
-        click(mc, 15, "PersonalBackupScreen");
-        click(mc, 7, "SharedSettingsScreen");
+        click(mc, 15, "CategoryScreen");
+        click(mc, DropsSmoke.categoryLink(mc.currentScreen,"HELPER_SETTINGS").id, "SharedSettingsScreen");
     }
 
     private static void checkOnboarding(Minecraft mc) throws Exception {
         GuiScreen parent = mc.currentScreen;
         mc.displayGuiScreen(new CEQoLConfigScreen(parent));
-        requireLabel(mc.currentScreen, 15, "ceqolbackup.home_title");
-        click(mc, 7, "PresetConfigScreen");
+        requireLabel(mc.currentScreen, 15, "ceqol.nav.BACKUPS");
+        click(mc, 15, "CategoryScreen");
+        click(mc, DropsSmoke.categoryLink(mc.currentScreen,"PRESET_LIBRARY").id, "PresetConfigScreen");
         requireLabel(mc.currentScreen, 4, "ceqol.presets.save_current");
         requireLabel(mc.currentScreen, 5, "ceqol.presets.apply");
         checkGuide(mc, 19, "PresetConfigScreen");
 
         mc.displayGuiScreen(new CEQoLConfigScreen(parent));
-        click(mc, 15, "PersonalBackupScreen");
+        click(mc, 15, "CategoryScreen");
+        click(mc, DropsSmoke.categoryLink(mc.currentScreen,"PERSONAL_BACKUP").id, "PersonalBackupScreen");
         requireLabel(mc.currentScreen, 7, "ceqol.shared.title");
         checkGuide(mc, 8, "PersonalBackupScreen");
         click(mc, 7, "SharedSettingsScreen");

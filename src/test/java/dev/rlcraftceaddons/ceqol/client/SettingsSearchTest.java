@@ -9,6 +9,17 @@ import static org.junit.Assert.*;
 public class SettingsSearchTest {
     private final List<SettingsSearch.Result> index = SettingsSearch.index(key -> key);
 
+    @Test public void clientExtrasResolveToDistinctToggles() {
+        assertEquals(Feature.HEI_PINYIN, first("HEI 拼音").entry.feature);
+        assertEquals(Feature.HEI_COMMENTS, first("HEI 注释").entry.feature);
+        assertEquals(Feature.SETTINGS_COMMENTS, first("malilib 注释").entry.feature);
+        assertEquals(Feature.HIDE_NAUSEA, first("反胃").entry.feature);
+        assertEquals(Feature.HIDE_BLINDNESS, first("失明").entry.feature);
+        assertEquals(Feature.SHOW_INVISIBLE_MOBS, first("隐身").entry.feature);
+        assertEquals(Feature.EXTRA_TOOLTIPS, first("经验书").entry.feature);
+        assertEquals(Feature.XAERO_BIOMES, first("群系翻译").entry.feature);
+    }
+
     @Test public void commonQueriesResolveToTheSpecificControl() {
         assertEquals(ROD_RESERVE, first("耐久").entry);
         assertEquals(30, first("鱼竿 阈值").entry.control);

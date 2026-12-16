@@ -46,6 +46,7 @@ final class SettingsSearch {
         TEMP_ALERTS_ONLY(Feature.TEMPERATURE_WARNINGS_ONLY, "HUD 情景显示 温度简栏 体温 仅预警 高温 低温 隐藏 temperature warnings only"),
         FISHING_ROD_ONLY(Feature.FISHING_ROD_ONLY, "HUD 情景显示 钓鱼状态 仅持竿 隐藏 手持鱼竿 fishing rod only"),
         CONTROLS_PAGE(CONTROLS, "按键 快捷键 键位 方案 备份 key bindings controls profiles backup"),
+        SHORTCUT_CHECK(SHORTCUTS, "快捷键冲突 键位冲突 重键 占用 改键 换键 温度分析按键 tab home key conflicts shortcuts rebind"),
         FISHING_KEY(AUTO_FISH, "钓鱼快捷键 启停键 AutoFish key"),
         PRESET_LIBRARY(PRESETS, "预设 导入 导出 撤销 历史 presets import export undo history"),
         PERSONAL_BACKUP(BACKUP, "备份与迁移 个人设置备份 整合包 换包 迁移 恢复 键位 导出 personal settings backup migrate restore export"),
@@ -70,6 +71,27 @@ final class SettingsSearch {
                 + "trumpet skeleton bats zombie ghast dragon roar wings siren banshee nymph pixen mount mute sounds"),
         SOUND_PLAYER("ceqol.tools.category.3", TOOLS, 6, "静音 更多音效 低血量 物品拾取 经验球 捡东西 吃东西 进食 升级 护甲 盔甲 喘气 饥饿 轰鸣 爆炸 心跳 耳鸣 凋灵 "
                 + "heartbeat pickup xp level up armor eating breathing ringing explosion wither mute sounds"),
+        HEI_PINYIN(Feature.HEI_PINYIN, "HEI JEI 拼音搜索 首字母 物品名 pinyin"),
+        HEI_COMMENTS(Feature.HEI_COMMENTS, "HEI JEI 注释搜索 物品提示 说明 tooltip comment"),
+        SETTINGS_PINYIN(Feature.SETTINGS_PINYIN, "设置拼音搜索 MaLiLib pinyin"),
+        SETTINGS_COMMENTS(Feature.SETTINGS_COMMENTS, "设置注释搜索 MaLiLib 说明 comments"),
+        HIDE_NAUSEA(Feature.HIDE_NAUSEA, "反胃 扭曲 晕眩 药水 nausea"),
+        HIDE_BLINDNESS(Feature.HIDE_BLINDNESS, "失明 黑雾 药水 blindness fog"),
+        SHOW_INVISIBLE_MOBS(Feature.SHOW_INVISIBLE_MOBS, "隐形 隐身 生物 invisible mobs"),
+        XAERO_BIOMES(Feature.XAERO_BIOMES, "Xaero 群系翻译 生态域 大地图 小地图 世界地图 biome"),
+        EXTRA_TOOLTIPS(Feature.EXTRA_TOOLTIPS, "额外物品提示 附魔书 冲突 经验书 铁砧惩罚 Shift tooltip XP cost"),
+        BAUBLE_REFILL(Feature.BAUBLE_REFILL, "合成补货 饰品 NBT rs craftingtweaks refill"),
+        BAUBLE_REROLL(Feature.BAUBLE_REROLL, "丰富的饰品 自动重铸 饰品重铸 baubles reforge"),
+        WARN_WITHER(Feature.WARN_WITHER, "凋零 刷怪笼 警告 wither spawner"),
+        WARN_GORGON(Feature.WARN_GORGON, "美杜莎 蛇发女妖 刷怪笼 警告 gorgon spawner"),
+        WARN_ELDER(Feature.WARN_ELDER, "远古守卫者 刷怪笼 警告 elder guardian spawner"),
+        SCROLL_TOOLTIPS(Feature.SCROLL_TOOLTIPS, "超长物品提示 滚动 滚轮 tooltip scroll"),
+        THIRST_PAGE(THIRST, "口渴 补水 thirst hydration"),
+        FISH_PAGE(FISHING_SETTINGS, "自动钓鱼 自动抛竿 收竿 fishing"),
+        RARE("ceqol.tools.mobs.rareToggle", TOOLS, 7, "稀有生物 rare"),
+        CHAMPION("ceqol.tools.mobs.champion", TOOLS, 7, "冠军 星级 champion"),
+        BLIGHT("ceqol.tools.mobs.blightToggle", TOOLS, 7, "紫火 blight"),
+        TOOL_PAGE(TOOLS, "实用工具 tools"),
         FEATURE_PAGE(FEATURES, "功能开关 switches feature settings");
 
         final String titleKey;
@@ -107,10 +129,15 @@ final class SettingsSearch {
             this.entry = entry;
             title = translate.apply(entry.titleKey);
             boolean overview = entry.titleKey.startsWith(HOME);
-            location = translate.apply(HOME + (overview ? "detail." : "entry.") + entry.screen);
+            Category group = Category.of(entry);
+            String detail = translate.apply(HOME + (overview ? "detail." : "entry.") + entry.screen);
+            location = group == null ? detail : translate.apply(group.key()) +
+                    (entry.feature != null || entry.screen == TOOLS ? "" : " / " + detail);
             String sounds = entry.screen == TOOLS && entry.control >= 3 && entry.control <= 6
                     ? dev.rlcraftceaddons.ceqol.client.tools.SoundPreset.searchText(entry.control - 3, translate) : "";
-            indexedText = normalize(title + " " + location + " " + entry.keywords + sounds);
+            String help = entry.feature != null && Feature.SETTINGS_COMMENTS.enabled()
+                    ? " " + translate.apply(entry.titleKey + ".help") : "";
+            indexedText = normalize(title + " " + location + " " + entry.keywords + sounds + help);
         }
     }
 
@@ -128,7 +155,8 @@ final class SettingsSearch {
         for (Result result : index) {
             boolean matched = true;
             for (String word : words) {
-                if (!result.indexedText.contains(word)) {
+                if (!result.indexedText.contains(word)
+                        && !dev.rlcraftceaddons.ceqol.client.tools.SearchSupport.settingsMatch(result.indexedText, word)) {
                     matched = false;
                     break;
                 }

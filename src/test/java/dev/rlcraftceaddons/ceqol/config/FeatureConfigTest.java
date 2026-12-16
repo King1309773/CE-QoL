@@ -55,6 +55,27 @@ public class FeatureConfigTest {
         assertFalse(Feature.CHINESE_TRANSLATIONS.enabled());
     }
 
+    @Test public void extrasRemainIndependentAcrossSaveAndRestart() throws Exception {
+        File file=new File(directory.getRoot(),FeatureConfig.FILE_NAME);
+        FeatureConfig config=new FeatureConfig(file);
+        EnumSet<Feature> extras=EnumSet.of(Feature.HEI_PINYIN, Feature.HEI_COMMENTS,
+                Feature.SETTINGS_PINYIN, Feature.SETTINGS_COMMENTS, Feature.HIDE_NAUSEA,
+                Feature.HIDE_BLINDNESS, Feature.SHOW_INVISIBLE_MOBS, Feature.XAERO_BIOMES, Feature.EXTRA_TOOLTIPS,
+                Feature.BAUBLE_REFILL, Feature.BAUBLE_REROLL, Feature.WARN_WITHER, Feature.WARN_GORGON, Feature.WARN_ELDER, Feature.SCROLL_TOOLTIPS);
+        EnumSet<Feature> original=config.saved();
+        for (Feature selected:extras) {
+            EnumSet<Feature> next=original.clone();
+            next.add(selected);
+            config.save(next);
+            for (Feature other:extras) assertEquals(other==selected && !other.restart,other.enabled());
+            config=new FeatureConfig(file);
+            assertEquals(next,config.saved());
+            for (Feature other:extras) assertEquals(other==selected,other.enabled());
+            config.save(original);
+            config=new FeatureConfig(file);
+        }
+    }
+
     @Test public void staleReviewCannotOverwriteNewlySavedSettings() throws Exception {
         FeatureConfig config = new FeatureConfig(new File(directory.getRoot(), FeatureConfig.FILE_NAME));
         EnumSet<Feature> original = config.saved();
@@ -105,6 +126,21 @@ public class FeatureConfigTest {
         result.remove(Feature.FULLSCREEN_IME);
         result.remove(Feature.TEMPERATURE_WARNINGS_ONLY);
         result.remove(Feature.FISHING_ROD_ONLY);
+        result.remove(Feature.HEI_PINYIN);
+        result.remove(Feature.HEI_COMMENTS);
+        result.remove(Feature.SETTINGS_PINYIN);
+        result.remove(Feature.SETTINGS_COMMENTS);
+        result.remove(Feature.HIDE_NAUSEA);
+        result.remove(Feature.HIDE_BLINDNESS);
+        result.remove(Feature.SHOW_INVISIBLE_MOBS);
+        result.remove(Feature.XAERO_BIOMES);
+        result.remove(Feature.EXTRA_TOOLTIPS);
+        result.remove(Feature.BAUBLE_REFILL);
+        result.remove(Feature.BAUBLE_REROLL);
+        result.remove(Feature.WARN_WITHER);
+        result.remove(Feature.WARN_GORGON);
+        result.remove(Feature.WARN_ELDER);
+        result.remove(Feature.SCROLL_TOOLTIPS);
         return result;
     }
 }

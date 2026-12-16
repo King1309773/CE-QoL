@@ -24,6 +24,12 @@ param(
     [switch]$CheckActions,
     [switch]$CheckClientTools,
     [switch]$CheckTradesAndPack,
+    [switch]$CheckShortcutConflicts,
+    [switch]$CheckExtras,
+    [switch]$CheckHelpers,
+    [switch]$WithoutHelpers,
+    [switch]$WithoutDebris,
+    [switch]$WithoutHech,
     [switch]$PrepareOnly
 )
 $ErrorActionPreference='Stop'
@@ -50,6 +56,9 @@ if ($CheckSharedSettings -and ($CheckFavorites -or (Test-Path -LiteralPath $fixt
 New-Item -ItemType Directory -Path $game,$classes,$captures -Force | Out-Null
 $packName=Split-Path -Leaf $pack
 $excludedFiles=@('ceqol*.jar','*.log',"$packName.jar","$packName.json")
+if ($WithoutHelpers) { $excludedFiles+=@('bluesclient*.jar','debrisclient*.jar','great-scrollable-tooltips*.jar') }
+if ($WithoutDebris) { $excludedFiles+='debrisclient*.jar' }
+if ($WithoutHech) { $excludedFiles+='hecharacters*.jar' }
 if ($CheckFavorites) { $excludedFiles+=@('ceqol-mob-favorites.cfg','ceqol-mob-favorites.cfg.bak') }
 & robocopy $pack $game /E /XJ /R:1 /W:1 /NFL /NDL /NP /XD saves logs PCL '*-natives' /XF @excludedFiles
 if ($LASTEXITCODE -ge 8) { throw "Could not copy the pack ($LASTEXITCODE)." }
@@ -88,7 +97,7 @@ $cp=(@($forge,$hei,$ct,$mod,$legacyLwjgl)+$libraries) -join ';'
 $devJar=Join-Path $fixture 'harness-dev.jar'
 & (Join-Path $Java8Home 'bin/javac.exe') -encoding UTF-8 -cp $cp -d $classes `
     (Join-Path $PSScriptRoot 'DropsSmoke.java') (Join-Path $PSScriptRoot 'SharedSettingsSmoke.java') `
-    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java')
+    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java') (Join-Path $PSScriptRoot 'HelpersSmoke.java')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & (Join-Path $Java8Home 'bin/jar.exe') cf $devJar -C $classes .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -113,6 +122,19 @@ $launch=@('-Xms1024M','-Xmx6144M','--enable-native-access=ALL-UNNAMED','-Dfile.e
     '--uuid','00000000000000000000000000000001','--accessToken','0','--userType','legacy',
     '--versionType','Cleanroom','--tweakClass','net.minecraftforge.fml.common.launcher.FMLTweaker',
     '--width','1024','--height','640')
+if ($CheckHelpers) {
+    @('features {','    B:baubleRefill=true','    B:baubleReroll=true','    B:warnWither=true','    B:warnGorgon=true','    B:warnElder=true','    B:scrollTooltips=true','    B:rsQualityTransfer=false','}') |
+        Set-Content -LiteralPath (Join-Path $game 'config/ceqol-features.cfg') -Encoding ascii
+    $launch = @('-Ddrops.helpers=true',"-Ddrops.withoutHelpers=$WithoutHelpers") + $launch
+}
+if ($CheckExtras) {
+    @('features {','    B:heiPinyin=true','    B:heiComments=true','    B:settingsPinyin=true','    B:settingsComments=true','    B:hideNausea=true','    B:hideBlindness=true','    B:showInvisibleMobs=true','    B:xaeroBiomes=true','    B:extraTooltips=true','}') |
+        Set-Content -LiteralPath (Join-Path $game 'config/ceqol-features.cfg') -Encoding ascii
+    $launch = @('-Ddrops.checkExtras=true',"-Ddrops.noDebris=$WithoutDebris","-Ddrops.noHech=$WithoutHech") + $launch
+    $jeiCfg=Join-Path $game 'config/jei/jei.cfg'
+    $raw=Get-Content -LiteralPath $jeiCfg -Raw
+    Set-Content -LiteralPath $jeiCfg -Value ($raw -replace 'S:tooltipSearchMode=ENABLED','S:tooltipSearchMode=DISABLED') -Encoding ascii
+}
 if ($DisableSupplements) {
     @('features {','    B:scriptedDrops=false','    B:lycanitesDrops=false','    B:lootTableDrops=false','}') |
         Set-Content -LiteralPath (Join-Path $game 'config/ceqol-features.cfg') -Encoding ascii
@@ -145,6 +167,7 @@ if ($CheckMobHighlights) {
 }
 if ($CheckClientTools) { $launch = @('-Ddrops.checkSoundPresets=true','-Ddrops.checkClientTools=true') + $launch }
 if ($CheckTradesAndPack) { $launch = @('-Ddrops.checkTradesAndPack=true') + $launch }
+if ($CheckShortcutConflicts) { $launch = @('-Ddrops.checkShortcutConflicts=true') + $launch }
 $argsFile=Join-Path $fixture 'java.args'
 function Write-LaunchArguments([string[]]$arguments) {
     [IO.File]::WriteAllLines($argsFile,[string[]]($arguments | ForEach-Object { '"'+$_+'"' }),[Text.UTF8Encoding]::new($false))
@@ -179,6 +202,18 @@ function Invoke-DropsSmoke([string]$required) {
             -not ($result -match 'DROPS_SMOKE_BACKUP_ONBOARDING_PASS')) {
         throw "The backup onboarding check did not finish successfully. See $stdout."
     }
+}
+if ($CheckHelpers) {
+    Invoke-DropsSmoke 'DROPS_SMOKE_PASS Helpers'
+    exit 0
+}
+if ($CheckExtras) {
+    Invoke-DropsSmoke 'DROPS_SMOKE_PASS Client extras'
+    exit 0
+}
+if ($CheckShortcutConflicts) {
+    Invoke-DropsSmoke 'DROPS_SMOKE_PASS Tab shortcut conflict review'
+    exit 0
 }
 if ($CheckClientTools) {
     Invoke-DropsSmoke 'DROPS_SMOKE_PASS CE QoL tool import and live client precedence'

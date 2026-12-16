@@ -58,7 +58,7 @@ final class PersonalBackupSmoke {
             backedFavorites.add(blue);
             require(profiles.replaceLibrary(originalProfiles, backedProfiles), "Could not set up saved key schemes");
             require(favorites.replacePortableEntries(originalFavorites, backedFavorites), "Could not set up favorite variants");
-            click(home, 15);
+            TooltipSmoke.GuiDrive.openBySearch(home, 15);
             GuiScreen library = mc.currentScreen;
             require(library.getClass().getSimpleName().equals("PersonalBackupScreen"), "The backup screen did not open");
             require(find(library, 1).displayString.equals(I18n.format("ceqolbackup.export")), "Export label was not localized");
@@ -149,7 +149,7 @@ final class PersonalBackupSmoke {
             List<String> laterFavorites = new ArrayList<>(backedFavorites);
             laterFavorites.add(later);
             require(favorites.replacePortableEntries(backedFavorites, laterFavorites), "Could not save a later favorite");
-            click(home, 15);
+            TooltipSmoke.GuiDrive.openBySearch(home, 15);
             library = mc.currentScreen;
             click(library, 6);
             GuiScreen undo = mc.currentScreen;

@@ -1,5 +1,41 @@
 # CE QoL 验证记录
 
+## 1.6.0 分类设置与收藏
+
+- 2026-12-16，`dist/ceqol-1.6.0.jar` 的 SHA-256 为 `F2FABE51A8BFBE0E9620C949548E79092289B3BAC901D3903E9F51E163FD0282`。Gradle 离线 test build、合并 JER 和压缩包完整性检查通过。136 个测试类的 690 项 JUnit 无失败、无跳过。对照 v涛.5 校验了 1497 个中文键，未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。
+- 单测检查所有功能开关均有且只有一个分类，分类重置不改其他分类的开关，收藏的增删和新标记能跨读取保留，搜索结果路径覆盖声音、HUD、钓鱼、探索、备份和饰品重铸。
+- `build/runtime-config-1450-160d-{zh,en}/stdout.log` 的 SMOKE_CATEGORIES_PASS 验证 8 类、31 个功能开关、11 个工具开关、搜索定位、收藏、取消和预览。首页测试 320×224 双列、176×200 单列翻页和 128×164 小窗退回，分类列表用 208×210 逐页检查。缩小时搜索结果仍能定位到「钓鱼摘要」。SMOKE_CATEGORY_SAVE_PASS 确认同时修改重铸目标保护和铁砧等级后可保存并改回，其他功能开关值未变。中英文均运行至 SMOKE_COMPLETE，包含键位方案、个人备份、预设和 HUD 回归。
+- `build/runtime-config-1450-160e-{zh,en}/stdout.log` 再次运行至 SMOKE_COMPLETE，逐一点击「预设与备份」中的三个入口并检查目标页面。未重新执行辅助模组跨版本重启迁移测试。
+- `build/verify-160-final/stdout.log` 记录 v涛.5 全套模组在独立桌面、主音量零的副本中执行 `verification/drops/run-cleanroom.ps1 -CheckHelpers` 的结果。依次点击全部分类，打开冠军怪物和自动重铸设置后正确返回。保留原辅助模组时，滚动提示显示同类功能提醒。原有三类刷怪笼检查和重铸测试通过，重铸消耗 10 点经验。RS 使用实际配方和模拟终端网络。游戏截图在 `dist/ceqol-1.6.0-preview/`。仅测试副本预先启用了上版六个新开关，正式包和开关默认值均未改。
+- 本版保留既有玩法设置文件。单独写入 `ceqol-navigation.cfg` 的收藏和已读记录仅在本实例保存，未加入个人备份导出。浏览位置仅在同一次游戏中保留。重复功能提示覆盖代码能识别的接管来源，未遍历所有第三方模组。
+
+## 1.5.3 饰品、刷怪笼和长物品提示
+
+- 2026-12-15，`dist/ceqol-1.5.3.jar` 的 SHA-256 为 `A61312AE61F8E601E6D38781A6DD9D9BDD522A93B39C82EC4D82B85E42E2BBD7`。Gradle 离线 test build 通过，686 项 JUnit 均通过，检查了 1449 个中文键。外部汉化对照不含实例缺少的 Minecraft-Mod-Language-Modpack.zip、VMTranslationPack-1.12.2.zip。
+- `build/runtime-config-1450-1503-{zh,en}/stdout.log` 记录了中英文设置页测试，覆盖 31 项开关、翻页、说明、取消和保存。随后仅将饰品重铸弹窗标题和次数改为深灰色。
+- 首轮在 v涛.5 的两份独立桌面静音副本中完成，见 `build/verify-153-{solo,both}/stdout.log`。带原辅助模组时 CE QoL 让出滚轮。去掉 BluesClient、DebrisClient 和 Great Scrollable Tooltips 后，用 Forge 绘制 90 行物品说明，调用滚动处理方法确认普通滚轮不接管、潜行滚动 20 像素，切换物品时归零。未向系统发送真实鼠标输入。
+- 副本内分别放置凋零、蛇发女妖、远古守卫者、猪刷怪笼。聊天栏只收到前三种的提醒，距离依次为 21、22、23 格，坐标与放置位置一致。使用丰富饰品的气球打开重铸台，读取 19 项词条（含无词条），已命中时不重铸，未命中时可按一次上限执行。
+- 最终 JAR 的两次复测见 `build/verify-153-{solo,both}-final/stdout.log`，运行参数为 `-CheckHelpers`，solo 另加 `-WithoutHelpers`。两个进程均在独立桌面运行，主音量为零，均输出 DROPS_SMOKE_COMPLETE。生存模式下，目标含当前「坚硬」时保留 160 点经验。改选「全心」、上限一次，按台上标价扣 10 点，余额 150。两次随机刷新后的下次费用分别为 78 和 30 点。
+- 关闭通用品质补货，仅开饰品补货。使用整合包配方 `bountifulbaubles:trinketankhcharm` 第 7 号槽（从 0 开始），向带额外标签的候选物品执行补货。测试使用 More Refined Storage 的 StackListItem 和模拟的终端网络，实际调用 fillMissing。两次都取出一件并保留 NBT，配方不变。没有在完整存储网络中点击「＋」。
+- v涛.5 未安装 Crafting Tweaks。使用模拟的 ClientProvider 字节码验证仅补货方法的标签比较接入，重复转换不叠加。未进行 Crafting Tweaks 实机补货或远程服务器测试。
+
+## 1.5.2 搜索、视觉效果、群系和额外提示
+
+- 2026-12-15，最终 JAR 的 SHA-256 为 `C857B01D1FD6F3F70C65927A2FD7BEF4D77A8B4C67C6071C9B65AECD12ED3BE2`。678 项 JUnit 通过，含九项独立开关的保存、重启和恢复，校验 1417 个中文键。外部对照未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。
+- v涛.5 独立桌面静音运行 `verification/drops/run-cleanroom.ps1 -CheckExtras`。保留 DebrisClient 和 HE Characters 的记录见 `build/verify-152-both2/stdout.log`，只移除 DebrisClient 的记录见 `build/verify-152-world/stdout.log`。两份都保留 JE Characters。两边均可搜「钻石」、zuanshi、zs，MaLiLib 可搜注释及用 | 分隔的拼音。HEI 配置中的说明搜索设为禁用时，启用 CE QoL 补充后运行时说明索引为 ENABLED。
+- `build/verify-152-solo2/stdout.log` 同时排除 DebrisClient 和 HE Characters，搜索、界面和提示通过。zuanshi 匹配 554 项，HE Characters 版本为 603 项，均含钻石。补搜仅给名称添加拼音，不能覆盖其他索引和所有多音字。这次在客户端单独加药水的测试未保留状态，随后改用内置服务器施加效果。
+- `build/verify-152-world/stdout.log` 临时世界复测通过。服务器施加 500 刻反胃和失明。客户端剩余 478、456 刻时分别测试开启和关闭，雾距终点 288 → 5，扭曲进度 0 → 0.14666666，隐形僵尸模型可见性 true → false。实体仍隐形，两种药水状态持续存在。
+- Xaero 两处渲染调用接入见对应 `game/logs/debug.log`，实测翻译方法返回「平原」。未逐个走访 95 个群系。锋利 III 显示基础费用 3 级和互斥列表，惩罚值 7，XP Tome 的 1395 点折合 30 级。DebrisClient 开启额外提示时 CE QoL 不再追加。
+- `build/runtime-config-1450-1502-extra-{zh,en}/stdout.log` 两种语言下全部 25 项开关可见，悬停说明、窄窗翻页、保存和取消通过。
+- `build/runtime-config-1450-1502-book2-{zh,en}/stdout.log` 的 SMOKE_BOOK_KEY_PASS 记录了在临时客户端世界中用 LWJGL 2 按键缓冲区模拟潜行键的结果。通过 ItemStack.getTooltip 触发实际 Forge 事件，松开时无附加行，按住时含费用和铁砧惩罚，关闭功能再按仍不显示。未向前台桌面发送按键。
+
+## 1.5.1 快捷键冲突检测和改键
+
+- 2026-12-15，v涛.5 静音副本，独立 Windows 桌面。运行 `verification/drops/run-cleanroom.ps1 -CheckShortcutConflicts`，结果见 `build/verify-151-tab2/stdout.log` 和同目录下的 `captures`。8 个 CE QoL 快捷键里，温度分析与玩家列表、RS 终端搜索框共用 Tab。首页计 1 项，建议 Home。取消后维持 Tab，确认后仅温度分析改为 Home，撤销后三者在 options.txt 中均为 15。
+- 整包验证后仅补充了 `assets/sdtemperaturehud/lang/en_us.lang` 的英文键名和分类，逐项比较两个 JAR 的解压内容确认。最终 JAR 的 SHA-256 为 `C57141A45C868BF3F5497106BF2CFE52FAB298934FC93743888B04340A12EA74`。
+- 精简 Forge 客户端用最终 JAR 验证中英文界面，见 `build/runtime-config-1450-1501-final-{zh,en}/stdout.log` 的 `SHORTCUT_SCREEN_PASS`。覆盖搜索直达、空格与跳跃冲突、鼠标侧键、撤销、窄窗分页和从快捷功能定位。自动输入由测试程序调用游戏界面处理方法。
+- 669 项 JUnit 通过，无跳过。校验 1394 个中文键，外部对照不包含实例中缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。检测仅覆盖游戏控制列表内的绑定。
+
 ## 1.4.58 图书管理员交易与 VintageFix
 
 - 2026-12-14，使用 v涛.5 的 Cleanroom 0.5.17-alpha、HEI 4.37.2、RLCraft Luckified 1.1.0 和 VintageFix 0.7.0。静音、独立 Windows 桌面，运行 `verification/drops/run-cleanroom.ps1 -CheckTradesAndPack`。28 项检查通过，见 `build/verify-158-trades/stdout.log` 第 8555–8562、8718 行。

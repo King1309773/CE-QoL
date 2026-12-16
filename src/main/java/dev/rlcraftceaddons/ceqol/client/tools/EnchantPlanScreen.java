@@ -46,7 +46,7 @@ public final class EnchantPlanScreen extends GuiScreen {
                 Enchantment ench=e.getKey();
                 int lv=e.getValue(),before=known.getOrDefault(ench,0);
                 names.add(ench.getTranslatedName(lv));
-                int price=ench.getRarity()==Enchantment.Rarity.VERY_RARE?4:ench.getRarity()==Enchantment.Rarity.RARE?2:1;
+                int price=ExtraTooltips.bookPrice(ench.getRarity());
                 b.weight+=price*lv;
                 b.applied+=price*Math.min(ench.getMaxLevel(),before==lv ? lv+1 : lv);
             }
