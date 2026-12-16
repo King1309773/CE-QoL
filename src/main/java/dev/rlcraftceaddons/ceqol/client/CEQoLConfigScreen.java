@@ -168,8 +168,14 @@ public final class CEQoLConfigScreen extends GuiScreen {
         for (int i = start; i < Math.min(start + RESULTS_PER_PAGE, results.size()); i++) {
             Result result = results.get(i);
             int y = panelY + rowsTop + (i - start) * (cardHeight + 4);
+            ItemStack image = icon(result.entry.screen);
+            int available = contentWidth - (image.isEmpty() || cardHeight < 23 ? 8 : 45);
+            String source = result.entry.source();
+            String title = SettingLabel.inline(fontRenderer, available, result.title, source);
+            String detail = !source.isEmpty() && !source.equalsIgnoreCase(result.title) && title.equals(result.title)
+                    ? SettingLabel.full(result.location, source) : result.location;
             addButton(new MenuButton(FIRST_RESULT + i, panelX + PADDING, y, contentWidth, cardHeight,
-                    result.title, result.location, icon(result.entry.screen), false));
+                    title, detail, image, false));
         }
         if (resultPages() > 1) {
             int right = panelX + panelWidth - PADDING;

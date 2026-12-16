@@ -1,6 +1,7 @@
 package dev.rlcraftceaddons.ceqol.client.tools;
 
 import dev.rlcraftceaddons.ceqol.client.ConfigButton;
+import dev.rlcraftceaddons.ceqol.client.SettingLabel;
 import java.io.IOException;
 import java.util.*;
 import net.minecraft.client.gui.*;
@@ -61,6 +62,11 @@ public final class ClientToolsScreen extends GuiScreen {
         return addButton(new ConfigButton(id, left, y, width, 18, label));
     }
 
+    private String option(int width, String key, String source) {
+        // ConfigButton reserves 18 pixels for the toggle and 8 for padding.
+        return SettingLabel.inline(fontRenderer, width - 26, tr(key), source);
+    }
+
     private void field(String text, int left, int y, int width, int limit) {
         GuiTextField f = new GuiTextField(fields.size(), fontRenderer, left + 1, y + 1, width - 2, 16);
         f.setMaxStringLength(Math.max(limit, text.length()));
@@ -99,7 +105,9 @@ public final class ClientToolsScreen extends GuiScreen {
             for (ToolSettings.Action a : ACTIONS) {
                 if (focus!=null && a!=ToolSettings.Action.AUTO) continue;
                 int i = a.ordinal();
-                button(70+i,x,y(i),half,tr(a.name()));
+                String source = a == ToolSettings.Action.POINT ? ToolSwitch.QUICK_POINT.source()
+                        : a == ToolSettings.Action.AUTO ? ToolSwitch.AUTO_ROLL.source() : "";
+                button(70+i,x,y(i),half,option(half, a.name(), source));
                 if (QuickActions.key(a)!=null)
                     button(80+i,x+half+4,y(i),half,tr("bind",QuickActions.key(a).getKeyCode()==0
                             ? tr("unbound") : QuickActions.key(a).getDisplayName()));
@@ -111,10 +119,10 @@ public final class ClientToolsScreen extends GuiScreen {
         if (tab == 3) {
             button(40, x, y(0), half, tr("mobs.rareToggle"));
             button(41, x+half+4, y(0), half, tr("mobs.list",draft.mobs.selected.size()+draft.mobs.extra.size()));
-            button(42, x, y(1), half, tr("mobs.champion"));
+            button(42, x, y(1), half, option(half, "mobs.champion", ToolSwitch.CHAMPION.source()));
             button(43, x+half+4, y(1), 20, "-");
             button(44, x+span-20, y(1), 20, "+");
-            button(45, x, y(2), half, tr("mobs.blightToggle"));
+            button(45, x, y(2), half, option(half, "mobs.blightToggle", ToolSwitch.BLIGHT.source()));
             if (focus!=null) ConfigButton.highlight(buttonList,focus==ToolSwitch.RARE?40:focus==ToolSwitch.CHAMPION?42:45);
             button(46, x+half+4, y(2), half, tr("mobs.notify"));
             button(47, x, y(3), half, tr("mobs.labels"));
@@ -148,7 +156,8 @@ public final class ClientToolsScreen extends GuiScreen {
     private void buildRoster() {
         int half = (span-4)/2;
         for (int i=0; i<RARES.length; i++)
-            button(50+i,x+(i%2)*(half+4),y(i/2),half,tr("mobs."+RARES[i].name()));
+            button(50+i,x+(i%2)*(half+4),y(i/2),half,
+                    option(half, "mobs."+RARES[i].name(), ToolTips.rareSource(RARES[i])));
         field(pendingList == null ? String.join(", ",draft.mobs.extra) : pendingList,x,y(4),span,8192);
         button(48,x,footer,half,tr("mobs.back"));
         button(0,x+half+4,footer,half,I18n.format("ceqol.config.save")).primary();
@@ -164,7 +173,8 @@ public final class ClientToolsScreen extends GuiScreen {
         int i=0;
         for (SoundPreset p : PRESETS) {
             if (p.group != group) continue;
-            button(100+p.ordinal(),x+(i%2)*(half+4),y(i/2),half,tr("sound."+p.name()));
+            button(100+p.ordinal(),x+(i%2)*(half+4),y(i/2),half,
+                    option(half, "sound."+p.name(), ToolTips.singleSource(p.ids)));
             i++;
         }
         button(28, x, footer, half, tr("back"));
@@ -195,7 +205,8 @@ public final class ClientToolsScreen extends GuiScreen {
             } else if (b.id >= 20 && b.id <= 23) {
                 boolean on = b.id == 21 ? draft.skipOpened : b.id == 22 ? draft.muteAnvil
                         : b.id == 23 ? draft.muteAegis : tab == 0 ? draft.containers : tab == 1 ? draft.anvil : draft.mute;
-                b.displayString = b.id >= 22 ? tr(b.id == 22 ? "anvilSound" : "aegis")
+                b.displayString = b.id == 23 ? option(b.width, "aegis", ToolTips.name("lycanitesmobs"))
+                        : b.id == 22 ? tr("anvilSound")
                         : I18n.format(on ? "options.on" : "options.off");
                 ((ConfigButton)b).toggle(on);
             }

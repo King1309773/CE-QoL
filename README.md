@@ -96,6 +96,8 @@ First Aid 1.6.22 的血量界面会把简体中文头部按钮上的已知错译
 
 从模组列表选择 CE QoL 的「配置」。右上角的「使用说明」可以查看在游戏里怎样查补水、开始自动钓鱼、查掉落或预览重铸品质。首页按使用场景分为八类。窗口较窄时可点标签页切换。支持 Tab／Shift+Tab 选择入口，回车打开。
 
+部分选项会在名称后标出关联模组，例如「冠军怪物（Champions）」「紫火怪物（Scaling Health）」。搜模组名也能找到这些选项。窗口较窄时，悬停可查看完整来源。「快速添加路径点（Xaero / Waystones）」会把路径点存进 Xaero 小地图。装有 Waystones 时，也能从石碑改名界面添加。
+
 点首页「快捷键」或搜「改键」，可查看 CE QoL 的 8 个快捷键。橙色数字表示有冲突的功能数。例如温度分析与玩家列表、RS 搜索框都用 Tab，首页只计 1 项。把鼠标移到橙色行上，可查看占用者。
 
 点「改用 …」采用建议键，或点击当前按键，再按下新键、组合键或鼠标侧键。Esc 取消录入。新键已有占用时，确认页会列出共用的功能。确认后只改选中的这一项，留在本页可以「撤销改键」。检测范围限于游戏「控制」里注册的按键，模组自行监听的按键可能查不到。
@@ -308,7 +310,7 @@ DebrisClient 的拼音和注释开关用于 MaLiLib 设置。v涛.5 的 HEI 已�
 合并安装包使用 [JER 正式版原始 JAR](https://www.curseforge.com/minecraft/mc-mods/just-enough-resources-jer/files/2728585) 和已重混淆的 CE QoL。以下命令需要 Python 3.8 或以上。
 
 ```powershell
-python packaging/bundle_jer.py build/libs/ceqol-1.6.0.jar libs/JustEnoughResources-1.12.2-0.9.2.60.jar dist/ceqol-1.6.0.jar
+python packaging/bundle_jer.py build/libs/ceqol-1.6.1.jar libs/JustEnoughResources-1.12.2-0.9.2.60.jar dist/ceqol-1.6.1.jar
 ```
 
 可通过 `-PpackRules=<consumableThirst.json绝对路径>` 指定整合包的补水规则，使用 `-PgravestoneJar` 和 `-PgravestoneJarV32` 分别指定 v涛.3、v涛.3.2 的 GraveStone JAR，核验适配指纹。

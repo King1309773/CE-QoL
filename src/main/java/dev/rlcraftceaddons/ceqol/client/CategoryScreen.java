@@ -33,6 +33,7 @@ final class CategoryScreen extends GuiScreen {
     private final List<Entry> visible=new ArrayList<>();
     private final Map<Entry,State> states=new EnumMap<>(Entry.class);
     private final Map<Entry,String> owners=new EnumMap<>(Entry.class), missing=new EnumMap<>(Entry.class);
+    private final Map<Entry,String> rowTitles=new EnumMap<>(Entry.class);
     private final Set<Entry> viewed=EnumSet.noneOf(Entry.class);
     private final Map<Entry,KeyBinding> keys=new EnumMap<>(Entry.class);
     private int page,rows,step,left,span,top,footer;
@@ -118,6 +119,7 @@ final class CategoryScreen extends GuiScreen {
     }
     private void build() {
         buttonList.clear();
+        rowTitles.clear();
         page=Math.min(Math.max(0,page),pages()-1);
         int count=Math.min(rows,visible.size()-page*rows);
         int capacity=Math.min(rows,Math.max(1,category==Category.FAVORITES?navigation.favorites().size():category.entries.size()));
@@ -133,6 +135,10 @@ final class CategoryScreen extends GuiScreen {
         for (int i=0;i<count;i++) {
             Entry e=visible.get(page*rows+i);
             viewed.add(e);
+            int available=titleWidth(e);
+            String state=status(e);
+            if (!state.isEmpty()) available-=fontRenderer.getStringWidth(fit(fontRenderer,state,available/2))+6;
+            rowTitles.put(e,SettingLabel.fit(fontRenderer,available,I18n.format(e.titleKey),e.source()));
             int y=top+step*i+(span<300?16:(step-20)/2);
             boolean star=navigation.pinned(e);
             ConfigButton pin=button(PIN+e.ordinal(),left+2,y,18,star?"★":"☆");
@@ -171,16 +177,19 @@ final class CategoryScreen extends GuiScreen {
         if (category==Category.FAVORITES) return I18n.format(Category.of(e).key());
         return "";
     }
+    private int titleWidth(Entry e) {
+        if (span<300) return span-11;
+        int available=span-31;
+        if (CategoryDraft.toggle(e)) available-=51;
+        if (keys.containsKey(e) || e==Entry.FISHING_KEY) available-=49;
+        if (details(e)) available-=53;
+        return available;
+    }
     private void drawRow(Entry e,int y,boolean hover) {
-        int right=left+span-4;
         boolean narrow=span<300;
-        if (!narrow) {
-            if (CategoryDraft.toggle(e)) right-=51;
-            if (keys.containsKey(e) || e==Entry.FISHING_KEY) right-=49;
-            if (details(e)) right-=53;
-        }
         int textX=left+(narrow?4:24);
-        int available=right-textX-3;
+        int available=titleWidth(e);
+        int right=textX+available+3;
         drawRect(left,y,left+span,y+step-2,hover?0x77555575:0x60000000);
         if (draft.edits.containsKey(e) || e==target) drawRect(left,y,left+2,y+step-2,0xFFFFCC66);
         String state=status(e);
@@ -190,9 +199,8 @@ final class CategoryScreen extends GuiScreen {
             int size=fontRenderer.getStringWidth(state);
             int color=states.get(e)==State.MISSING?0xA0A0A0:0xFFD073;
             drawString(fontRenderer,state,right-size,line,color);
-            available-=size+6;
         }
-        drawString(fontRenderer,fit(fontRenderer,I18n.format(e.titleKey),available),textX,line,0xFFFFFF);
+        drawString(fontRenderer,rowTitles.get(e),textX,line,0xFFFFFF);
     }
     @Override public void drawScreen(int x,int y,float ticks) {
         drawDefaultBackground();
@@ -235,7 +243,7 @@ final class CategoryScreen extends GuiScreen {
                 draft.saved(e),draft.edits.containsKey(e));
         else {
             lines=new ArrayList<>();
-            lines.add(I18n.format(e.titleKey));
+            lines.add(SettingLabel.full(I18n.format(e.titleKey),e.source()));
             ToolSwitch tool=CategoryDraft.tool(e);
             if (tool==null) lines.add(I18n.format("ceqol.config.home.detail."+e.screen));
             else {
@@ -252,7 +260,7 @@ final class CategoryScreen extends GuiScreen {
     private void review(Runnable then) {
         List<Line> lines=new ArrayList<>();
         for (Entry e:draft.edits.keySet()) {
-            lines.add(new Line(tr("review.change",I18n.format(e.titleKey),label(draft.saved(e)),label(draft.on(e))),0xFFFFFF));
+            lines.add(new Line(tr("review.change",SettingLabel.full(I18n.format(e.titleKey),e.source()),label(draft.saved(e)),label(draft.on(e))),0xFFFFFF));
             if (e.feature!=null) {
                 boolean cancel=e.feature.restart && e.feature.enabled()==draft.on(e);
                 lines.add(new Line(tr(cancel?"review.cancel_restart":FeatureConfigScreen.timing(e.feature)),0xFFD073));

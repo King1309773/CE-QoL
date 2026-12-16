@@ -14,7 +14,7 @@ final class ToolTips {
     }
 
     // Keep catalog entries identifiable even in packs without the optional mod.
-    private static String name(String namespace) {
+    static String name(String namespace) {
         switch (namespace) {
             case "minecraft": return tr("vanilla");
             case "ceqol": return "CE QoL";
@@ -68,6 +68,19 @@ final class ToolTips {
         String key = "tip." + p.name();
         String text = I18n.hasKey("ceqol.tools." + key) ? tr(key) + "\n" : "";
         return content(tr("sound." + p.name()), text + tr("events", p.ids.length), p.ids);
+    }
+
+    static String singleSource(String... ids) {
+        if (ids.length == 0) return "";
+        String prefix = ids[0].substring(0, ids[0].indexOf(':') + 1);
+        if (prefix.isEmpty() || prefix.equals("minecraft:")) return "";
+        for (String id : ids) if (!id.startsWith(prefix)) return "";
+        return name(prefix.substring(0, prefix.length() - 1));
+    }
+
+    static String rareSource(MobOptions.Rare mob) {
+        if (mob == MobOptions.Rare.GOLD) return name("defiledlands");
+        return singleSource(mob.ids.toArray(new String[0]));
     }
 
     static List<String> rare(MobOptions.Rare mob) {

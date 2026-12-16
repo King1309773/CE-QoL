@@ -28,6 +28,15 @@ public enum ToolSwitch {
             if (on) t.actions.add(action); else t.actions.remove(action);
         }, "help."+action.name());
     }
+    public String source() {
+        switch (this) {
+            case CHAMPION: return ToolTips.name("champions");
+            case BLIGHT: return ToolTips.name("scalinghealth");
+            case AUTO_ROLL: return ToolTips.name("qualitytools");
+            case QUICK_POINT: return "Xaero / Waystones";
+            default: return "";
+        }
+    }
     public java.util.List<String> description(String title) {
         String hint=net.minecraft.client.resources.I18n.format(help);
         switch (this) {
@@ -65,8 +74,8 @@ public enum ToolSwitch {
     }
     public String missing() {
         switch (this) {
-            case CHAMPION: return MobTraits.champions() ? "" : "Champions";
-            case BLIGHT: return MobTraits.blights() ? "" : "Scaling Health";
+            case CHAMPION: return MobTraits.champions() ? "" : source();
+            case BLIGHT: return MobTraits.blights() ? "" : source();
             case QUICK_POINT: return net.minecraftforge.fml.common.Loader.isModLoaded("xaerominimap") ? "" : "Xaero";
             default: return "";
         }

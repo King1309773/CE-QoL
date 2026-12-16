@@ -1,6 +1,7 @@
 package dev.rlcraftceaddons.ceqol.client;
 
 import dev.rlcraftceaddons.ceqol.config.Feature;
+import dev.rlcraftceaddons.ceqol.client.tools.ToolSwitch;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,7 +59,7 @@ final class SettingsSearch {
         ENCHANT_OFFERS("ceqol.tools.PREVIEW", TOOLS, 8, "附魔预览 附魔台 enchant preview"),
         AUTO_ROLL("ceqol.tools.AUTO", TOOLS, 8, "自动重铸 次数 上限 auto reforge"),
         CAMERA("ceqol.tools.CAMERA", TOOLS, 8, "灵魂出窍 自由视角 freecam camera"),
-        QUICK_POINT("ceqol.tools.POINT", TOOLS, 8, "快速添加地图路径点 坐标 标记 xaero waypoint"),
+        QUICK_POINT("ceqol.tools.POINT", TOOLS, 8, "快速添加地图路径点 坐标 标记 传送石碑 xaero waypoint waystones"),
         MOB_HIGHLIGHT("ceqol.tools.mobs", TOOLS, 7, "稀有生物 冠军 星级 紫火 高亮 方框 发光 轮廓 出现提醒 金色书卷龙 宝箱怪 石精灵 海蟒 图书管理员 blight champion rare mob alert boxes glow outline"),
         CONTAINER_GLOW("ceqol.tools.containers", TOOLS, 0, "容器高亮 箱子 描边 已打开 距离 颜色 BluesClient chest container highlight"),
         ANVIL_LEVEL("ceqol.tools.anvil", TOOLS, 1, "铁砧等级 昂贵 费用 经验 40级 DebrisClient anvil cost"),
@@ -99,6 +100,13 @@ final class SettingsSearch {
         final Feature feature;
         final String keywords;
 
+        String source() {
+            if (feature != null) return SettingLabel.source(feature);
+            if (screen == TEMPERATURE || screen == THIRST) return "Simple Difficulty";
+            ToolSwitch tool = CategoryDraft.tool(this);
+            return tool == null ? "" : tool.source();
+        }
+
         Entry(int screen, String keywords) {
             this(HOME + "entry." + screen, screen, -1, keywords);
         }
@@ -137,7 +145,7 @@ final class SettingsSearch {
                     ? dev.rlcraftceaddons.ceqol.client.tools.SoundPreset.searchText(entry.control - 3, translate) : "";
             String help = entry.feature != null && Feature.SETTINGS_COMMENTS.enabled()
                     ? " " + translate.apply(entry.titleKey + ".help") : "";
-            indexedText = normalize(title + " " + location + " " + entry.keywords + sounds + help);
+            indexedText = normalize(title + " " + entry.source() + " " + location + " " + entry.keywords + sounds + help);
         }
     }
 

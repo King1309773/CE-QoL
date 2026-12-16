@@ -764,6 +764,10 @@ public final class TooltipSmoke {
           if(button(page,0).enabled)throw new AssertionError("Mixed reset failed");
         }
         if(id==33){
+          if (I18n.hasKey("ceqol.nav.source")) {
+            GuiButton point=button(page,70);
+            capture("category-waypoint", point.x-4, point.y+4);
+          }
           int key=buttons(page).stream().filter(b->b.id>=600).findFirst().get().id;
           click(page,key);
           if(!mc.currentScreen.getClass().getSimpleName().equals("ShortcutScreen"))throw new AssertionError("Key link");
@@ -845,6 +849,25 @@ public final class TooltipSmoke {
       requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.QUALITY_PANEL.ordinal());
       click(mc.currentScreen, 1);
       if (I18n.hasKey("ceqol.tools.title")) checkTools(mc,home);
+      if(I18n.hasKey("ceqol.nav.source")){
+        for(String mod : new String[]{"Champions","Scaling Health","Waystones"}){
+          querySettings(home,mod);
+          GuiButton result=settingsResults(home).get(0);
+          if(!result.displayString.contains(mod)) throw new AssertionError("Source missing for "+mod+" in "+result.displayString);
+          if(mod.equals("Waystones"))capture("settings-search-waystones");
+          click(home,result.id);
+          requireSearchTarget(mc.currentScreen,"ClientToolsScreen",mod.equals("Waystones")?14:13);
+          GuiButton option=button(mc.currentScreen,mod.equals("Champions")?42:mod.equals("Scaling Health")?45:74);
+          String key=option.id==42?"mobs.champion":option.id==45?"mobs.blightToggle":"POINT";
+          String base=I18n.format("ceqol.tools."+key);
+          String label=I18n.format("ceqol.nav.source",base,option.id==74?"Xaero / Waystones":mod);
+          String expected=base.equals(mod)||mc.fontRenderer.getStringWidth(label)>option.width-26?base:label;
+          if(!option.displayString.equals(expected))throw new AssertionError("Wrong label "+option.displayString);
+          checkSource(mc.currentScreen,option.id,null,option.id==74?"Xaero's Minimap":mod);
+          click(mc.currentScreen,1);
+        }
+        System.out.println("SMOKE_OPTION_SOURCES_PASS");
+      }
       querySettings(home, "仅预警");
       click(home, settingsResults(home).get(0).id);
       requireSearchTarget(mc.currentScreen, "CategoryScreen", 10 + Feature.TEMPERATURE_WARNINGS_ONLY.ordinal());
@@ -1427,8 +1450,10 @@ public final class TooltipSmoke {
     static void openBySearch(GuiScreen screen,int id)throws Exception {
       String name=I18n.format(id==4 ? "ceqol.features.qualityPanel":"ceqol.config.home.entry."+id);
       querySettings(screen,name);
+      String source=id==4?"Quality Tools":id==1||id==3?"Simple Difficulty":"";
+      String annotated=source.isEmpty()||!I18n.hasKey("ceqol.nav.source")?name:I18n.format("ceqol.nav.source",name,source);
       for(int page=0;page<30;page++){
-        for(GuiButton result:settingsResults(screen))if(result.displayString.equals(name)){
+        for(GuiButton result:settingsResults(screen))if(result.displayString.equals(name)||result.displayString.equals(annotated)){
           click(screen,result.id);return;
         }
         if(buttons(screen).stream().noneMatch(b->b.id==14&&b.enabled)) break;

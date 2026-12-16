@@ -1,5 +1,11 @@
 # CE QoL 验证记录
 
+## 1.6.1 选项来源
+
+- 2026-12-16，`dist/ceqol-1.6.1.jar` 的 SHA-256 为 `BA435691C810350DF9BC27ABDE16DCE8BA2677490000C0F91F0E1A304E0ED808`。离线构建、合并 JER 和压缩包完整性检查通过。使用 v涛.5 补水规则及 v涛.3、v涛.5 的 GraveStone，136 个测试类共 691 项通过，无跳过。首次运行的备份测试替换临时文件时遇到 AccessDeniedException，后续两轮均通过。
+- 对照 v涛.5 校验了 1498 个中文键。未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。
+- `build/runtime-config-1450-161b-{zh,en}/stdout.log` 均记录 SMOKE_CATEGORIES_PASS、SMOKE_OPTION_SOURCES_PASS、SMOKE_SETTINGS_SEARCH_PASS 和 SMOKE_COMPLETE。中英文在隔离桌面上静音运行，核对搜索 Champions、Scaling Health、Waystones 后进入的页面、按钮宽度和悬停说明。测试副本只装了界面测试所需依赖，截图中部分行显示缺少依赖。
+
 ## 1.6.0 分类设置与收藏
 
 - 2026-12-16，`dist/ceqol-1.6.0.jar` 的 SHA-256 为 `F2FABE51A8BFBE0E9620C949548E79092289B3BAC901D3903E9F51E163FD0282`。Gradle 离线 test build、合并 JER 和压缩包完整性检查通过。136 个测试类的 690 项 JUnit 无失败、无跳过。对照 v涛.5 校验了 1497 个中文键，未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。

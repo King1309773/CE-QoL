@@ -20,6 +20,19 @@ public class SettingsSearchTest {
         assertEquals(Feature.XAERO_BIOMES, first("群系翻译").entry.feature);
     }
 
+    @Test public void sourcesFindTheActualOptionsWithoutChangingKeyNames() {
+        assertEquals(CHAMPION, first("Champions").entry);
+        assertEquals(BLIGHT, first("Scaling Health").entry);
+        assertEquals(QUICK_POINT, first("Waystones").entry);
+        assertEquals(QUICK_POINT, first("Xaero 传送石碑").entry);
+        assertEquals("ceqol.tools.POINT", QUICK_POINT.titleKey);
+        assertEquals(WARN_GORGON, first("Ice and Fire").entry);
+        assertEquals(BAUBLE_REROLL, first("Bountiful Baubles 重铸").entry);
+        assertEquals(QUALITY_PANEL, first("Quality Tools 词条").entry);
+        assertEquals("", RARE.source());
+        assertEquals("", CAMERA.source());
+    }
+
     @Test public void commonQueriesResolveToTheSpecificControl() {
         assertEquals(ROD_RESERVE, first("耐久").entry);
         assertEquals(30, first("鱼竿 阈值").entry.control);

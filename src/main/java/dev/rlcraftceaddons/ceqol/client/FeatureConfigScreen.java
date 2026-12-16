@@ -134,7 +134,7 @@ final class FeatureConfigScreen extends GuiScreen {
                     stacked ? y + 16 : centerY, changed ? 0xF2CD8C : state.color);
             if (!stacked) available -= size + 8;
         }
-        drawString(fontRenderer, ConfigButton.fit(fontRenderer, tr(feature.key), available), left + 6,
+        drawString(fontRenderer, SettingLabel.fit(fontRenderer, available, tr(feature.key), SettingLabel.source(feature)), left + 6,
                 stacked && !status.isEmpty() ? y + 4 : centerY, 0xF3F7F6);
     }
 
@@ -170,7 +170,7 @@ final class FeatureConfigScreen extends GuiScreen {
 
     static List<String> description(Feature hovered,State state,String dependency,boolean stored,boolean changed) {
         List<String> tip = new ArrayList<>();
-        tip.add(tr(hovered.key));
+        tip.add(SettingLabel.full(tr(hovered.key), SettingLabel.source(hovered)));
         tip.add(tr(hovered.key + ".help"));
         if (hovered == Feature.SETTINGS_PINYIN
                 || hovered == Feature.SETTINGS_COMMENTS
