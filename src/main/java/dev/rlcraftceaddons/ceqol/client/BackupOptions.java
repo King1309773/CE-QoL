@@ -1,0 +1,189 @@
+package dev.rlcraftceaddons.ceqol.client;
+
+import com.google.gson.*;
+import dev.rlcraftceaddons.ceqol.client.tools.ToolSettings;
+import dev.rlcraftceaddons.ceqol.config.Feature;
+import dev.rlcraftceaddons.ceqol.config.FeatureConfig;
+import dev.rlcraftceaddons.ceqol.presets.PersonalBackupService.Group;
+import dev.rlcraftceaddons.ceqol.presets.PersonalBackupService.StaleBackupException;
+import java.io.*;
+import java.util.*;
+import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.common.config.Property;
+
+/** Only fields emitted by the current writers are portable. No filenames or Forge fragments from JSON. */
+public final class BackupOptions {
+    private static final String MENU="menu.favorites";
+    private final Map<String,String> fields;
+
+    private BackupOptions(Map<String,String> fields) {
+        this.fields=Collections.unmodifiableMap(fields);
+    }
+
+    private static Configuration schema(ToolSettings tools) {
+        Configuration config=new Configuration();
+        tools.write(config);
+        return config;
+    }
+
+    private static Map<String,String> encodeTools(ToolSettings tools) {
+        Configuration cfg=schema(tools);
+        Map<String,String> result=new LinkedHashMap<>();
+        for(String category:cfg.getCategoryNames()) cfg.getCategory(category).forEach((name,prop)->
+                result.put(category+"."+name,prop.isList()?String.join(",",prop.getStringList()):prop.getString()));
+        return result;
+    }
+
+    public static BackupOptions capture(File dir) throws IOException {
+        Map<String,String> values=new LinkedHashMap<>();
+        EnumSet<Feature> enabled=FeatureConfig.forBackup(dir).saved();
+        for(Feature f:Feature.values()) values.put("features."+f.key,Boolean.toString(enabled.contains(f)));
+        values.putAll(encodeTools(ToolSettings.forBackup(dir)));
+        values.put(MENU,NavigationState.forBackup(dir).pinList());
+        return new BackupOptions(values);
+    }
+
+    public JsonObject encode() {
+        JsonObject out=new JsonObject();
+        fields.forEach(out::addProperty);
+        return out;
+    }
+
+    private static String[] list(String s) throws IOException {
+        if(s.isEmpty()) return new String[0];
+        String[] values=s.split(",",-1);
+        if(values.length>2048) throw new IOException("Too many entries");
+        for(String value:values) if(value.length()>256 || !value.matches("[a-zA-Z0-9_.:/-]+"))
+            throw new IOException("Invalid option identifier");
+        if(new HashSet<>(Arrays.asList(values)).size()!=values.length) throw new IOException("Duplicate option");
+        return values;
+    }
+
+    private Set<String> pins() throws IOException {
+        Set<String> result=new LinkedHashSet<>();
+        for(String name:list(fields.get(MENU))) {
+            SettingsSearch.Entry e=SettingsSearch.Entry.valueOf(name);
+            Category category=Category.of(e);
+            if(category==null || !category.entries.contains(e)) throw new IOException("Unknown menu item");
+            result.add(name);
+        }
+        return result;
+    }
+
+    private EnumSet<Feature> features() throws IOException {
+        EnumSet<Feature> enabled=EnumSet.noneOf(Feature.class);
+        for(Feature f:Feature.values()) {
+            String s=fields.get("features."+f.key);
+            if("true".equals(s)) enabled.add(f);
+            else if(!"false".equals(s)) throw new IOException("Invalid feature "+f.key);
+        }
+        return enabled;
+    }
+
+    private ToolSettings tools() throws IOException {
+        Configuration cfg=schema(new ToolSettings());
+        for(String category:cfg.getCategoryNames()) for(Property prop:cfg.getCategory(category).values()) {
+            String key=category+"."+prop.getName();
+            String s=fields.get(key);
+            if(s==null) throw new IOException("Missing "+key);
+            if(prop.isList()) prop.set(list(s)); else prop.set(s);
+        }
+        if("true".equals(fields.get("containers.enabled")) && fields.get("containers.blocks").isEmpty())
+            throw new IOException("Empty container list");
+        ToolSettings tools=ToolSettings.read(cfg);
+        Map<String,String> canonical=encodeTools(tools);
+        if(fields.size()!=canonical.size()+Feature.values().length+1
+                || !fields.entrySet().containsAll(canonical.entrySet())) throw new IOException("Invalid tool values");
+        return tools;
+    }
+
+    public static BackupOptions decode(JsonObject document) throws IOException {
+        try {
+            Map<String,String> values=new LinkedHashMap<>();
+            for(Map.Entry<String,JsonElement> entry:document.entrySet()) {
+                JsonPrimitive value=entry.getValue().getAsJsonPrimitive();
+                if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
+                values.put(entry.getKey(),value.getAsString());
+            }
+            BackupOptions result=new BackupOptions(values);
+            result.features(); result.tools(); result.pins();
+            return result;
+        } catch(RuntimeException ex) { throw new IOException("Invalid client settings",ex); }
+    }
+
+    public static Group group(String key) {
+        if(key.startsWith("features.")) return Group.FEATURES;
+        if(key.startsWith("mobs.")) return Group.MOBS;
+        if(key.startsWith("sounds.")) return Group.SOUNDS;
+        if(key.equals(MENU)) return Group.PINS;
+        return Group.TOOLS;
+    }
+
+    public static final class Plan {
+        public final BackupOptions before,after;
+        public final List<String> changes;
+        public String oldValue(String key) {return before.fields.get(key);}
+        public String newValue(String key) {return after.fields.get(key);}
+        private Plan(BackupOptions before, BackupOptions after) {
+            this.before=before;this.after=after;
+            List<String> keys=new ArrayList<>();
+            before.fields.forEach((k,v)->{if(!v.equals(after.fields.get(k))) keys.add(k);});
+            changes=Collections.unmodifiableList(keys);
+        }
+
+        public void apply(File dir, boolean reverse) throws IOException {
+            if(changes.isEmpty()) return;
+            BackupOptions expected=reverse?after:before, desired=reverse?before:after;
+            BackupOptions live=capture(dir);
+            Map<String,String> values=new LinkedHashMap<>(live.fields);
+            EnumSet<Group> groups=EnumSet.noneOf(Group.class);
+            for(String k:changes) {
+                if(!live.fields.get(k).equals(expected.fields.get(k))) throw new StaleBackupException();
+                values.put(k,desired.fields.get(k));groups.add(group(k));
+            }
+            BackupOptions merged=new BackupOptions(values);
+            ToolSettings next=merged.tools();
+            boolean toolsWritten=false,featuresWritten=false;
+            FeatureConfig flags=FeatureConfig.forBackup(dir);
+            try {
+                if(groups.contains(Group.TOOLS)||groups.contains(Group.MOBS)||groups.contains(Group.SOUNDS)) {
+                    next.restore(dir);toolsWritten=true;
+                }
+                if(groups.contains(Group.FEATURES)) {
+                    if(!flags.saveIfUnchanged(live.features(),merged.features()))throw new StaleBackupException();
+                    featuresWritten=true;
+                }
+                if(groups.contains(Group.PINS)) NavigationState.forBackup(dir).restorePins(merged.pins());
+            } catch(IOException|RuntimeException failure) {
+                if(featuresWritten) try { flags.save(live.features()); }
+                catch(IOException|RuntimeException ex){ failure.addSuppressed(ex); }
+                if(toolsWritten) try { live.tools().restore(dir); }
+                catch(IOException|RuntimeException ex){ failure.addSuppressed(ex); }
+                throw failure;
+            }
+        }
+    }
+
+    public static Plan select(File dir,BackupOptions imported,Set<Group> selected) throws IOException {
+        if(imported==null || Collections.disjoint(selected,EnumSet.range(Group.FEATURES,Group.PINS)))return null;
+        BackupOptions before=capture(dir);
+        Map<String,String> values=new LinkedHashMap<>(before.fields);
+        imported.fields.forEach((k,v)->{if(selected.contains(group(k))) values.put(k,v);});
+        return new Plan(before,new BackupOptions(values));
+    }
+
+    public static Plan recorded(JsonObject before,JsonObject after) throws IOException {
+        return new Plan(decode(before),decode(after));
+    }
+
+    public static Plan undo(File dir,Plan saved) throws IOException {
+        if(saved==null)return null;
+        BackupOptions live=capture(dir);
+        Map<String,String> values=new LinkedHashMap<>(live.fields);
+        for(String k:saved.changes) if(live.fields.get(k).equals(saved.newValue(k)))values.put(k,saved.oldValue(k));
+        if("true".equals(values.get("containers.enabled")) && values.get("containers.blocks").isEmpty()) {
+            for(String key:Arrays.asList("containers.enabled","containers.blocks"))values.put(key,live.fields.get(key));
+        }
+        return new Plan(live,new BackupOptions(values));
+    }
+}

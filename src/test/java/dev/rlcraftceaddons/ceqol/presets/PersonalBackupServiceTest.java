@@ -144,6 +144,7 @@ public final class PersonalBackupServiceTest {
         legacy.addProperty("version", 2);
         legacy.remove("profiles");
         legacy.remove("favorites");
+        legacy.remove("options");
         Files.write(file, PresetJson.encode(legacy));
         PersonalBackupService.Snapshot snapshot = service.read(file);
         assertFalse(snapshot.groups().contains(PROFILES));
@@ -366,6 +367,7 @@ public final class PersonalBackupServiceTest {
         legacy.addProperty("version", 1);
         legacy.remove("profiles");
         legacy.remove("favorites");
+        legacy.remove("options");
         legacy.add("targets", legacyTargets(restored.get(0)));
         Files.write(backup, PresetJson.encode(legacy));
         assertEquals(Boolean.TRUE, saveNamed.invoke(targets, "tools", "Current group", original));
@@ -500,5 +502,97 @@ public final class PersonalBackupServiceTest {
         } catch (IOException expected) {
             assertTrue(expected.getMessage().contains("Duplicate"));
         }
+    }
+
+    private JsonObject options(Path file) throws IOException {
+        return PresetJson.decodeObject(Files.readAllBytes(file),6,2097152);
+    }
+    @Test public void optionsRoundTripWithSelectiveUndoAndPins() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        fields.addProperty("features.warnWither","true");
+        fields.addProperty("actions.POINT","true");
+        fields.addProperty("containers.range","84");
+        fields.addProperty("mobs.extra","test:goose,test:goat");
+        fields.addProperty("mobs.stars","5");
+        fields.addProperty("sounds.rules","aegis,minecraft:block.anvil.use");
+        fields.addProperty("sounds.presets","THUNDER");
+        fields.addProperty("menu.favorites","CHAMPION,QUICK_POINT");
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.Snapshot imported=service.read(file);
+        assertEquals(12, imported.groups().size());
+        assertEquals(2,service.preview(imported,EnumSet.of(MOBS)).changeCount());
+        PersonalBackupService.ApplyPreview all=service.preview(imported,EnumSet.range(FEATURES,PINS));
+        assertEquals(8, all.changeCount());
+        service.apply(all);
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        Path tools=config.resolve("ceqol-tools.cfg");
+        Files.write(tools,new String(Files.readAllBytes(tools),StandardCharsets.UTF_8)
+                .replace("stars=5","stars=7").getBytes(StandardCharsets.UTF_8));
+        service=newService();
+        PersonalBackupService.UndoPreview undo=service.previewUndo();
+        assertEquals(1,undo.skippedCount);
+        assertEquals(7,undo.changes.changeCount());
+        service.undo(undo);
+        JsonObject restored=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("7",restored.get("mobs.stars").getAsString());
+        assertEquals("",restored.get("menu.favorites").getAsString());
+        assertEquals("false",restored.get("actions.POINT").getAsString());
+        assertEquals("",restored.get("sounds.rules").getAsString());
+    }
+    @Test public void rejectInvalidOptionsAndKeepV3Readable() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        for(String[] bad:new String[][]{{"mobs.stars","500"},{"menu.favorites","UNKNOWN"},
+                {"actions.POINT","yes"},{"sounds.presets","WRONG"},{"unknown","true"}}){
+            JsonObject changed=optionsFrom(backup);
+            changed.getAsJsonObject("options").addProperty(bad[0],bad[1]);
+            Files.write(file,PresetJson.encode(changed));
+            try { service.read(file); fail(bad[0]); } catch(IOException expected) {}
+        }
+        assertTrue(fields.size()>50);
+        backup.remove("options");backup.addProperty("version",3);
+        Files.write(file,PresetJson.encode(backup));
+        assertEquals(7,service.read(file).groups().size());
+    }
+    private static JsonObject optionsFrom(JsonObject obj)throws IOException{
+        return PresetJson.decodeObject(PresetJson.encode(obj),6,2097152);
+    }
+
+    @Test public void editedValuesRejectStaleReviewBeforeOverwritingOrLosingUndo() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        fields.addProperty("containers.range","90");
+        fields.addProperty("features.warnWither","true");
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.Snapshot snapshot=service.read(file);
+        PersonalBackupService.ApplyPreview first=service.preview(snapshot,EnumSet.of(TOOLS,FEATURES));
+        service.apply(service.preview(snapshot,EnumSet.of(TOOLS)));
+        try {service.apply(first);fail("stale");}catch(PersonalBackupService.StaleBackupException expected){}
+        assertEquals("false",options(service.exportCurrent()).getAsJsonObject("options").get("features.warnWither").getAsString());
+        assertEquals(1,service.previewUndo().changes.changeCount());
+        service.undo(service.previewUndo());
+        assertEquals("64",options(service.exportCurrent()).getAsJsonObject("options").get("containers.range").getAsString());
+    }
+
+    @Test public void optionWritesRollBackWhenMenuCannotBeWritten() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        fields.addProperty("containers.range","90");
+        fields.addProperty("features.warnWither","true");
+        fields.addProperty("menu.favorites","BLIGHT");
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.ApplyPreview plan=service.preview(service.read(file),EnumSet.range(FEATURES,PINS));
+        Files.createDirectory(config.resolve("ceqol-navigation.cfg.bak"));
+        Files.write(config.resolve("ceqol-navigation.cfg"),new byte[0]);
+        try {service.apply(plan);fail("blocked backup path");}catch(IOException expected){}
+        JsonObject restored=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("64",restored.get("containers.range").getAsString());
+        assertEquals("false",restored.get("features.warnWither").getAsString());
+        assertFalse(service.hasUndo());
     }
 }

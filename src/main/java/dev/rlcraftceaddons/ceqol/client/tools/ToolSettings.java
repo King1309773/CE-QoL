@@ -41,7 +41,7 @@ public final class ToolSettings {
         }
     }
 
-    static ToolSettings read(Configuration c) {
+    public static ToolSettings read(Configuration c) {
         ToolSettings t = new ToolSettings();
         t.containers = c.get("containers", "enabled", false).getBoolean();
         t.skipOpened = c.get("containers", "skipOpened", true).getBoolean();
@@ -118,27 +118,45 @@ public final class ToolSettings {
     }
 
     void save() throws IOException {
+        saveTo(file, true);
+    }
+
+    private static boolean current(File target) throws IOException {
+        return file != null && file.getCanonicalFile().equals(target.getCanonicalFile());
+    }
+    public static ToolSettings forBackup(File dir) throws IOException {
+        File target = new File(dir, "ceqol-tools.cfg");
+        ToolSettings disk = target.exists() ? read(ConfigFileStore.read(target)) : new ToolSettings();
+        if (current(target) && !live.same(disk)) throw new IOException("Tools changed on disk");
+        return disk;
+    }
+    public void restore(File dir) throws IOException {
+        File target = new File(dir,"ceqol-tools.cfg");
+        saveTo(target, current(target));
+    }
+    private void saveTo(File target, boolean publish) throws IOException {
         if (containers && blocks.isEmpty()) throw new IllegalArgumentException("blocks");
-        ConfigFileStore.write(file, c -> {
-            mobs.write(c);
-            c.get("baubleReforge","limit",16).set(rollLimit);
-            c.get("baubleReforge","targets",DEFAULT_ROLLS).set(rollTargets.toArray(new String[0]));
-            for (Action a : Action.values()) c.get("actions",a.name(),false).set(actions.contains(a));
-            c.get("actions","attempts",16).set(attempts);
-            c.get("containers", "enabled", false).set(containers);
-            c.get("containers", "skipOpened", true).set(skipOpened);
-            c.get("containers", "range", 64).set(range);
-            c.get("containers", "opacity", 30).set(opacity);
-            c.get("containers", "color", 0xffe48a).set(color);
-            c.get("containers", "blocks", new String[0]).set(blocks.toArray(new String[0]));
-            c.get("anvil", "showCost", false).set(anvil);
-            c.get("sounds", "enabled", false).set(mute);
-            c.get("sounds", "anvil", false).set(muteAnvil);
-            c.get("sounds", "aegis", false).set(muteAegis);
-            c.get("sounds", "presets", new String[0]).set(presets.stream().map(Enum::name).toArray(String[]::new));
-            c.get("sounds", "rules", new String[0]).set(sounds.toArray(new String[0]));
-        }, c -> same(read(c)));
-        live = copy();
+        ConfigFileStore.write(target, this::write, c -> same(read(c)));
+        if (publish) live = copy();
+    }
+    public void write(Configuration c) {
+        mobs.write(c);
+        c.get("baubleReforge","limit",16).set(rollLimit);
+        c.get("baubleReforge","targets",DEFAULT_ROLLS).set(rollTargets.toArray(new String[0]));
+        for (Action a : Action.values()) c.get("actions",a.name(),false).set(actions.contains(a));
+        c.get("actions","attempts",16).set(attempts);
+        c.get("containers", "enabled", false).set(containers);
+        c.get("containers", "skipOpened", true).set(skipOpened);
+        c.get("containers", "range", 64).set(range);
+        c.get("containers", "opacity", 30).set(opacity);
+        c.get("containers", "color", 0xffe48a).set(color);
+        c.get("containers", "blocks", new String[0]).set(blocks.toArray(new String[0]));
+        c.get("anvil", "showCost", false).set(anvil);
+        c.get("sounds", "enabled", false).set(mute);
+        c.get("sounds", "anvil", false).set(muteAnvil);
+        c.get("sounds", "aegis", false).set(muteAegis);
+        c.get("sounds", "presets", new String[0]).set(presets.stream().map(Enum::name).toArray(String[]::new));
+        c.get("sounds", "rules", new String[0]).set(sounds.toArray(new String[0]));
     }
 
     // Reads only the fields on the current tab. Never edits the other mod's files.

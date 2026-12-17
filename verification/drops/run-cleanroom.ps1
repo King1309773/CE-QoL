@@ -21,6 +21,8 @@ param(
     [switch]$CheckBackupOnboarding,
     [switch]$CheckFreeCam,
     [switch]$CheckMobHighlights,
+    [switch]$ScanBench,
+    [switch]$CompareScans,
     [switch]$CheckActions,
     [switch]$CheckClientTools,
     [switch]$CheckTradesAndPack,
@@ -33,6 +35,8 @@ param(
     [switch]$PrepareOnly
 )
 $ErrorActionPreference='Stop'
+if ($CompareScans) { $ScanBench=$true }
+if ($ScanBench) { $CheckMobHighlights=$true; $WithoutHelpers=$true }
 if ($CheckSharedSettingsUndo -or $CheckBackupOnboarding) { $CheckSharedSettings=$true }
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $fixture=Join-Path $repo "build/$RunName"
@@ -60,7 +64,7 @@ if ($WithoutHelpers) { $excludedFiles+=@('bluesclient*.jar','debrisclient*.jar',
 if ($WithoutDebris) { $excludedFiles+='debrisclient*.jar' }
 if ($WithoutHech) { $excludedFiles+='hecharacters*.jar' }
 if ($CheckFavorites) { $excludedFiles+=@('ceqol-mob-favorites.cfg','ceqol-mob-favorites.cfg.bak') }
-& robocopy $pack $game /E /XJ /R:1 /W:1 /NFL /NDL /NP /XD saves logs PCL '*-natives' /XF @excludedFiles
+& robocopy $pack $game /E /XJ /R:1 /W:1 /NFL /NDL /NP /XD saves logs PCL mod-backups backups screenshots '*-natives' /XF @excludedFiles
 if ($LASTEXITCODE -ge 8) { throw "Could not copy the pack ($LASTEXITCODE)." }
 
 $runtimeLibraries=@((Join-Path $CleanroomRoot 'libraries'),(Join-Path $MinecraftRoot 'libraries'))
@@ -95,9 +99,24 @@ $ct=Join-Path $game 'mods/CraftTweaker2-1.12-4.1.20.703.jar'
 $legacyLwjgl=Join-Path $MinecraftRoot 'libraries/org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar'
 $cp=(@($forge,$hei,$ct,$mod,$legacyLwjgl)+$libraries) -join ';'
 $devJar=Join-Path $fixture 'harness-dev.jar'
+if ($CompareScans) {
+    # Recompile the unmodified hot paths of the previous release under separate class names.
+    $legacy=@()
+    foreach($source in 'tools/MobHighlights','tools/SpawnerAlerts','CategoryScreen') {
+        $name=Split-Path -Leaf $source
+        $body=git -C $repo show "v1.6.1:src/main/java/dev/rlcraftceaddons/ceqol/client/$source.java"
+        if ($LASTEXITCODE -ne 0) { throw 'Missing v1.6.1 reference source' }
+        $file=Join-Path $fixture "Baseline$name.java"
+        [IO.File]::WriteAllText($file,(($body -join [Environment]::NewLine).Replace($name,"Baseline$name")),[Text.UTF8Encoding]::new($false))
+        $legacy+=$file
+    }
+    $devCp=(Join-Path $repo 'build/classes/java/main')+';'+$cp
+    & (Join-Path $Java8Home 'bin/javac.exe') -encoding UTF-8 -cp $devCp -d $classes @legacy
+    if($LASTEXITCODE -ne 0){throw 'Could not build scan baselines'}
+}
 & (Join-Path $Java8Home 'bin/javac.exe') -encoding UTF-8 -cp $cp -d $classes `
     (Join-Path $PSScriptRoot 'DropsSmoke.java') (Join-Path $PSScriptRoot 'SharedSettingsSmoke.java') `
-    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java') (Join-Path $PSScriptRoot 'HelpersSmoke.java')
+    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ScanBench.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java') (Join-Path $PSScriptRoot 'HelpersSmoke.java')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & (Join-Path $Java8Home 'bin/jar.exe') cf $devJar -C $classes .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -155,6 +174,10 @@ if ($CheckActions) {
     $launch = @('-Ddrops.actions=true') + $launch
     @('actions {','    B:PLAN=true','    B:PREVIEW=true','    B:CAMERA=true','    B:POINT=true','    B:AUTO=true','    I:attempts=2','}') |
         Set-Content -LiteralPath "$game/config/ceqol-tools.cfg" -Encoding ascii
+}
+if ($ScanBench) {
+    $launch=@('-Ddrops.scanBench=true',"-Ddrops.compareScans=$CompareScans") + $launch
+    @('features {',' B:warnWither=true',' B:warnGorgon=true',' B:warnElder=true','}') | Set-Content -LiteralPath "$game/config/ceqol-features.cfg" -Encoding ascii
 }
 if ($CheckMobHighlights) {
     $launch = @('-Ddrops.checkMobHighlights=true') + $launch

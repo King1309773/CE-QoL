@@ -22,7 +22,7 @@ public final class MobHighlights {
     private final MobSightings sightings = new MobSightings();
     private final List<Mark> marks = new ArrayList<>();
     private final Set<EntityLiving> blights = Collections.newSetFromMap(new IdentityHashMap<>());
-    private Set<String> rareIds;
+    private final Set<ResourceLocation> rareIds=new HashSet<>();
     private World world;
     private MobOptions options;
     private int tick;
@@ -31,17 +31,25 @@ public final class MobHighlights {
         final EntityLiving mob;
         final int color;
         final double distance;
-        final String text;
+        final boolean rare,blight;
+        final int stars;
+        String text;
+        int textWidth=-1;
         AxisAlignedBB box;
 
         Mark(EntityLiving mob, boolean rare, int stars, boolean blight, double distance) {
             this.mob = mob;
             this.distance = distance;
             color = blight ? 0xd36aff : stars > 0 ? 0xffc23a : 0x55ffff;
+            this.rare=rare;this.stars=stars;this.blight=blight;
+        }
+
+        String label() {
+            if(text!=null)return text;
             String tags = (rare ? "§b" + I18n.format(KEY+"rare") + " " : "")
                     + (stars > 0 ? "§6" + I18n.format(KEY+"rank",stars) + " " : "")
                     + (blight ? "§d" + I18n.format(KEY+"blight") + " " : "");
-            text = tags + "§f" + mob.getName() + " §7" + Math.round(distance) + "m";
+            return text = tags + "§f" + mob.getName() + " §7" + Math.round(distance) + "m";
         }
     }
 
@@ -57,7 +65,9 @@ public final class MobHighlights {
             options = current;
             MobGlow.reset(options);
             marks.clear();
-            rareIds = options.ids();
+            rareIds.clear();
+            if(world!=null && options.rare) for(String id:options.ids())
+                rareIds.add(new ResourceLocation(id));
             if (world == null) tick = 0;
         }
         if (world == null || mc.isGamePaused()) return;
@@ -66,21 +76,22 @@ public final class MobHighlights {
         marks.clear();
         sightings.expire(tick);
         // The marker can appear after its owner, or anywhere in the loaded list.
-        if (options.blight && MobTraits.blights()) {
+        boolean checkBlight=options.blight && MobTraits.blights();
+        if (checkBlight) {
             for (Entity e : world.loadedEntityList) {
                 if (e.isDead) continue;
                 EntityLiving parent = MobTraits.blightParent(e);
                 if (parent != null) blights.add(parent);
             }
         }
-        List<Mark> arrivals = new ArrayList<>();
+
         for (Entity e : world.loadedEntityList) {
             if (!(e instanceof EntityLiving) || !e.isEntityAlive()) continue;
             double sq = mc.player.getDistanceSq(e);
             if (sq > options.range * options.range) continue;
             EntityLiving mob = (EntityLiving)e;
             boolean rare = options.rare && rare(mob);
-            boolean blight = blights.contains(mob);
+            boolean blight = checkBlight && blights.contains(mob);
             int tier = options.champion ? MobTraits.tier(mob) : 0;
             if (!options.matchesTier(tier)) tier = 0;
             if (!rare && !blight && tier == 0) continue;
@@ -89,12 +100,21 @@ public final class MobHighlights {
             MobGlow.mark(mob);
         }
         blights.clear();
-        marks.sort(Comparator.comparingDouble(m -> m.distance));
+        // Only the nearest twelve labels and the nearest new arrival need localized text.
+        if (options.labels) {
+            marks.sort(Comparator.comparingDouble(m -> m.distance));
+            for(int i=0;i<Math.min(12,marks.size());i++) marks.get(i).label();
+        }
         if (options.notify) {
-            for (Mark mark : marks) if (sightings.first(mark.mob.getUniqueID(), tick)) arrivals.add(mark);
-            if (!arrivals.isEmpty()) {
-                String summary = arrivals.get(0).text;
-                if (arrivals.size() > 1) summary += " §7" + I18n.format(KEY+"more",arrivals.size()-1);
+            Mark nearest=null;
+            int arrivals=0;
+            for (Mark mark : marks) if (sightings.first(mark.mob.getUniqueID(), tick)) {
+                if(nearest==null || mark.distance<nearest.distance) nearest=mark;
+                arrivals++;
+            }
+            if (nearest!=null) {
+                String summary = nearest.label();
+                if (arrivals > 1) summary += " §7" + I18n.format(KEY+"more",arrivals-1);
                 mc.player.sendMessage(new TextComponentString(I18n.format(KEY+"nearby",summary)));
             }
         }
@@ -106,7 +126,7 @@ public final class MobHighlights {
                 && ((EntityVillager)mob).getProfessionForge() != null
                 && "minecraft:librarian".equals(String.valueOf(((EntityVillager)mob).getProfessionForge().getRegistryName()))) return true;
         ResourceLocation id = EntityList.getKey(mob);
-        return id != null && rareIds.contains(id.toString());
+        return id != null && rareIds.contains(id);
     }
 
     @SubscribeEvent
@@ -116,7 +136,9 @@ public final class MobHighlights {
         Entity eye = mc.getRenderViewEntity();
         if (world != mc.world || eye == null || mc.gameSettings.hideGUI) return;
         float partial = event.getPartialTicks();
-        for (Mark mark : marks) {
+        int count=options.boxes?marks.size():Math.min(12,marks.size());
+        for (int i=0;i<count;i++) {
+            Mark mark=marks.get(i);
             Entity e = mark.mob;
             if (!e.isEntityAlive() || world.getEntityByID(e.getEntityId()) != e) {
                 mark.box = null;
@@ -152,7 +174,9 @@ public final class MobHighlights {
                     GlStateManager.rotate(-rm.playerViewY,0,1,0);
                     GlStateManager.rotate(mc.gameSettings.thirdPersonView == 2 ? -rm.playerViewX : rm.playerViewX,1,0,0);
                     GlStateManager.scale(-scale,-scale,scale);
-                    mc.fontRenderer.drawStringWithShadow(mark.text,-mc.fontRenderer.getStringWidth(mark.text)/2f,-10,0xffffff);
+                    String text=mark.label();
+                    if(mark.textWidth<0) mark.textWidth=mc.fontRenderer.getStringWidth(text);
+                    mc.fontRenderer.drawStringWithShadow(text,-mark.textWidth/2f,-10,0xffffff);
                 } finally {
                     GlStateManager.popMatrix();
                 }

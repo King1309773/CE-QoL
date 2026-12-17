@@ -670,18 +670,30 @@ public final class TooltipSmoke {
       int originalWidth = screen.width, originalHeight = screen.height;
       try {
         screen.setWorldAndResolution(mc, 320, 224);
-        assertHomeButtons(screen,0,2,12,15,17,19,20,30,31,32,33,34,35,36,37);
+        assertHomeButtons(screen,0,2,12,15,17,19,20,21,30,31,32,33,34,35,36,37);
         screen.setWorldAndResolution(mc,176,200);
-        assertHomeButtons(screen,0,2,10,11,12,15,17,19,20,30,32,34,36);
+        assertHomeButtons(screen,0,2,10,11,12,15,17,19,20,21,30,32,34,36);
         capture("categories-small");
         clickHomeTab(screen,11);
-        assertHomeButtons(screen,0,2,10,11,12,15,17,19,20,31,33,35,37);
+        assertHomeButtons(screen,0,2,10,11,12,15,17,19,20,21,31,33,35,37);
         clickHomeTab(screen,10);
         screen.setWorldAndResolution(mc, 128, 164);
         assertHomeButtons(screen, 0);
       } finally {
         screen.setWorldAndResolution(mc, originalWidth, originalHeight);
       }
+      click(screen,21);
+      if(!mc.currentScreen.getClass().getSimpleName().equals("SettingsChangesScreen")) throw new AssertionError("Missing compatibility report");
+      List<?> report=(List<?>)HudChecks.field(mc.currentScreen,"content");
+      if(report.size()!=42) throw new AssertionError("Compatibility coverage "+report.size());
+      for(Object entry:report) if(HudChecks.field(entry,"text").toString().contains("ceqol."))
+        throw new AssertionError("Missing translation in compatibility report");
+      capture("compatibility-report");
+      click(mc.currentScreen,1);
+      querySettings(screen,"@Xaero");
+      if(settingsResults(screen).size()!=2)throw new AssertionError("Expected only map integration results");
+      capture("search-mod-filter");
+      click(screen,12);
       checkCategories(mc,screen);
       System.out.println("SMOKE_CONFIG_HOME_PASS twoColumns=true narrowTabs=true tinyFallback=true localized=true");
     }
@@ -765,6 +777,15 @@ public final class TooltipSmoke {
         }
         if(id==33){
           if (I18n.hasKey("ceqol.nav.source")) {
+            GuiButton blight=button(page,65);
+            int lx=(page.width-Math.min(404,page.width-16))/2+24;
+            int sx=lx+mc.fontRenderer.getStringWidth(I18n.format("ceqol.tools.mobs.blightToggle"))+8;
+            HudChecks.input(page,"mouseClicked","func_73864_a",new Class[]{int.class,int.class,int.class},sx,blight.y+8,0);
+            if(!(mc.currentScreen instanceof CEQoLConfigScreen)||settingsResults(mc.currentScreen).size()!=1)
+                throw new AssertionError("Source click did not open filtered search");
+            click(mc.currentScreen,0);
+            if(mc.currentScreen!=page)throw new AssertionError("Source filter lost parent");
+
             GuiButton point=button(page,70);
             capture("category-waypoint", point.x-4, point.y+4);
           }
@@ -858,6 +879,7 @@ public final class TooltipSmoke {
           click(home,result.id);
           requireSearchTarget(mc.currentScreen,"ClientToolsScreen",mod.equals("Waystones")?14:13);
           GuiButton option=button(mc.currentScreen,mod.equals("Champions")?42:mod.equals("Scaling Health")?45:74);
+          if(!((Boolean)HudChecks.field(option,"selected")))throw new AssertionError("Specific switch not highlighted "+mod);
           String key=option.id==42?"mobs.champion":option.id==45?"mobs.blightToggle":"POINT";
           String base=I18n.format("ceqol.tools."+key);
           String label=I18n.format("ceqol.nav.source",base,option.id==74?"Xaero / Waystones":mod);
@@ -1004,13 +1026,14 @@ public final class TooltipSmoke {
 
     private static void checkTools(Minecraft mc,GuiScreen home) throws Exception {
       File config = new File(mc.gameDir,"config/ceqol-tools.cfg");
+      byte[] initial=contents(config);
       if(I18n.format("ceqol.tools.opacity").contains("Format error"))throw new AssertionError("Broken percent escape");
       click(home,18);
       GuiScreen tools=mc.currentScreen;
       requireSearchTarget(tools,"ClientToolsScreen",10);
       click(tools,20);
       click(tools,1);
-      if(config.exists())throw new AssertionError("Cancel wrote client tools");
+      if(!Arrays.equals(initial,contents(config)))throw new AssertionError("Cancel wrote client tools");
       for(int i=0;i<3;i++){
         querySettings(home,new String[]{"容器高亮","铁砧等级","指定音效静音"}[i]);
         click(home,settingsResults(home).get(0).id);
@@ -1045,7 +1068,7 @@ public final class TooltipSmoke {
           GuiTextField distance = (GuiTextField)((List<?>)HudChecks.field(tools,"fields")).get(1);
           distance.setText("999");
           click(tools,0);
-          if(mc.currentScreen!=tools || config.exists())throw new AssertionError("Invalid distance saved");
+          if(mc.currentScreen!=tools || !Arrays.equals(initial,contents(config)))throw new AssertionError("Invalid distance saved");
           distance.setText("55");
         }
         click(tools,0);
@@ -1243,7 +1266,13 @@ public final class TooltipSmoke {
       if (mc.currentScreen != parent) throw new AssertionError("Guide did not return to " + parent.getClass().getSimpleName());
     }
 
+    private static byte[] contents(File file) throws java.io.IOException {
+      return file.exists() ? java.nio.file.Files.readAllBytes(file.toPath()) : null;
+    }
+
     private static void checkFeatureSwitches(Minecraft mc, GuiScreen home) throws Exception {
+      File file = new File(mc.gameDir, "config/" + FeatureConfig.FILE_NAME);
+      byte[] initial = contents(file);
       click(home, 9);
       GuiScreen page = mc.currentScreen;
       assertStyledButtons(page);
@@ -1275,8 +1304,7 @@ public final class TooltipSmoke {
       click(page, 10);
       if (!Feature.QUALITY_PANEL.enabled() || !button(page, 0).enabled) throw new AssertionError("Unsaved toggle was applied");
       click(page, 1);
-      File file = new File(mc.gameDir, "config/" + FeatureConfig.FILE_NAME);
-      if (mc.currentScreen != home || file.exists()) throw new AssertionError("Cancel unexpectedly wrote feature switches");
+      if (mc.currentScreen != home || !Arrays.equals(initial, contents(file))) throw new AssertionError("Cancel unexpectedly wrote feature switches");
       click(home, 9);
       page = mc.currentScreen;
       if (Boolean.getBoolean("smoke.expectFeatureReview")) checkFeatureReview(mc, page, file);
@@ -1294,7 +1322,7 @@ public final class TooltipSmoke {
       click(page, 0);
       if (Boolean.getBoolean("smoke.expectFeatureReview")) {
         GuiScreen review = mc.currentScreen;
-        if (file.exists()) throw new AssertionError("Review wrote feature options");
+        if (!Arrays.equals(initial, contents(file))) throw new AssertionError("Review wrote feature options");
         click(review, 0);
       }
       if (mc.currentScreen != home || !file.isFile()) throw new AssertionError("Feature settings were not saved");
@@ -1396,6 +1424,7 @@ public final class TooltipSmoke {
     }
 
     private static void checkFeatureReview(Minecraft mc, GuiScreen page, File file) throws Exception {
+      byte[] initial = contents(file);
       requireFeatureState(page, Feature.LOOT_TABLE_DROPS, "MISSING");
       requireFeatureState(page, Feature.FISHING_SUMMARY, "ENABLED");
       clickFeature(page, Feature.CHINESE_TRANSLATIONS);
@@ -1412,12 +1441,12 @@ public final class TooltipSmoke {
           I18n.format(prefix + "live"),
           I18n.format(prefix + "review.change", I18n.format(prefix + "chineseTranslations"), on, off),
           I18n.format(prefix + "restart"));
-      if (!expected.equals(lines) || file.exists() || !Feature.FISHING_SUMMARY.enabled()) {
+      if (!expected.equals(lines) || !Arrays.equals(initial, contents(file)) || !Feature.FISHING_SUMMARY.enabled()) {
         throw new AssertionError("Review did not show the two staged changes and their timing: " + lines);
       }
       capture("feature-confirm-review");
       click(review, 1);
-      if (mc.currentScreen != page || !button(page, 0).enabled || file.exists()) {
+      if (mc.currentScreen != page || !button(page, 0).enabled || !Arrays.equals(initial, contents(file))) {
         throw new AssertionError("Returning from review lost the draft or saved it");
       }
       clickFeature(page, Feature.CHINESE_TRANSLATIONS);

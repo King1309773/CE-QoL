@@ -45,3 +45,12 @@ python -B verification/performance/summarize_smoothfont.py build/runtime-smoothf
 ```
 
 等测试世界稳定后，先预热 12 次。每次打开 HEI 并绘制一帧才关闭结果页。固定绯红水晶猫和绯红、深蓝水晶猫交替两种场景各采集 32 次，按四组交错执行。输入走已注册的准星查询快捷键。每条记录保存在 `variant-query.csv`，包含准备变种页的耗时、按键处理耗时、HEI 绘制耗时以及从输入到首帧的耗时。
+
+## 高亮扫描与配置页对照测试
+
+先构建当前版本并确认本地有 v1.6.1 标签。下面的命令会在 build 下创建静音隔离副本，不复制存档。使用独立目录名，避免复用旧的测试配置。测试时移除副本里的 BluesClient、DebrisClient 和 Great Scrollable Tooltips，确保容器扫描由 CE QoL 执行。
+
+    ./verification/drops/run-cleanroom.ps1 -PackRoot "../../../Rlcraft-CEAddons v涛.5" -Artifact dist/ceqol-1.6.2.jar -RunName scan-comparison -CompareScans
+    python verification/performance/summarize_scans.py build/scan-comparison/stdout.log
+
+在测试客户端创建平坦世界，先校验冠军星级、紫火、稀有生物和距离过滤。在客户端线程向已加载列表临时添加 512 个生物和 1024 个方块实体，结束后恢复原列表。测试代码仅进入单独的测试 JAR。对照从 v1.6.1 提取三个类，改名后与当前实现共用同一 JVM、世界、依赖和字体。先交替预热新旧两边，生物、刷怪笼各 8000 个扫描周期，界面各 200 次绘制，再开始记录。每轮交替先后顺序，共六轮。扫描每轮预热 250 次，记录 500 次，每次覆盖完整周期（生物 5 tick、刷怪笼 20 tick）。设置页每轮预热 50 次，记录 100 次绘制，包含 glFinish 等待。报告取各轮中位数及各轮 P95 的中位数。容器仅计当前实现的 10 tick 周期。计时后移除并重新加入一个刷怪笼，检查本轮和上轮记录。关闭后按每批 100 次调用折算三项检测合计的单 tick 开销。计时不包含游戏主循环的其他工作，不能换算为整包 FPS。

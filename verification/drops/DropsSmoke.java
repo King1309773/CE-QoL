@@ -1689,6 +1689,26 @@ public final class DropsSmoke implements IModPlugin {
             } finally { set.invoke(toggle, true); }
             if (!Boolean.TRUE.equals(active.invoke(owner))) throw new AssertionError(tab[0]+" did not reclaim");
         }
+        if(net.minecraft.client.resources.I18n.hasKey("ceqol.config.home.entry.21")) {
+            Minecraft mc=Minecraft.getMinecraft();
+            GuiScreen previous=mc.currentScreen;
+            GuiScreen home=new dev.rlcraftceaddons.ceqol.client.CEQoLConfigScreen(previous);
+            mc.displayGuiScreen(home);
+            click(home,button(home,21));
+            GuiScreen view=mc.currentScreen;
+            List<?> report=(List<?>)toolField(view.getClass(),view,"content");
+            require(report.size()==42,"incomplete compatibility report");
+            int blue=0,debris=0;
+            for(Object line:report){
+                String text=(String)toolField(line.getClass(),line,"text");
+                if(text.contains("BluesClient"))blue++;
+                if(text.contains("DebrisClient"))debris++;
+            }
+            require(blue>=1 && debris>=5,"actual config not detected "+blue+" "+debris);
+            shortcutShot(mc,"compatibility-pack",0,0);
+            System.out.println("CE_COMPAT_PASS blue="+blue+" debris="+debris);
+            mc.displayGuiScreen(previous);
+        }
         System.out.println("CE_TOOLS_COEXIST_PASS blue=true debris=true imported=true range=64 opacity=30");
     }
 

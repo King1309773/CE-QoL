@@ -22,7 +22,23 @@ public final class FeatureConfig {
         return enabled;
     }
 
-    FeatureConfig(File file) {
+    public static FeatureConfig forBackup(File directory) throws IOException {
+        File target = new File(directory, FILE_NAME);
+        FeatureConfig loaded = instance;
+        FeatureConfig disk = new FeatureConfig(target, false);
+        if (disk.unreadable) throw new IOException("Unreadable feature settings");
+        if (loaded != null && loaded.file.getCanonicalFile().equals(target.getCanonicalFile())) {
+            if (!disk.saved.equals(loaded.saved())) throw new IOException("Feature settings changed on disk");
+            return loaded;
+        }
+        return disk;
+    }
+
+    private boolean unreadable;
+    private final boolean publish;
+    FeatureConfig(File file) { this(file, true); }
+    private FeatureConfig(File file, boolean publish) {
+        this.publish = publish;
         this.file = file;
         try {
             if (file.isFile()) {
@@ -33,10 +49,11 @@ public final class FeatureConfig {
                 }
             }
         } catch (IOException | RuntimeException failure) {
+            unreadable = true;
             saved = defaults();
             LogManager.getLogger("CE QoL").warn("Could not read {}, using defaults", file, failure);
         }
-        for (Feature feature : Feature.values()) feature.activate(saved.contains(feature));
+        if (publish) for (Feature feature : Feature.values()) feature.activate(saved.contains(feature));
     }
 
     public static FeatureConfig get() {
@@ -72,7 +89,7 @@ public final class FeatureConfig {
         });
         saved = next;
         for (Feature feature : Feature.values()) {
-            if (!feature.restart) feature.activate(saved.contains(feature));
+            if (publish && !feature.restart) feature.activate(saved.contains(feature));
         }
     }
 }

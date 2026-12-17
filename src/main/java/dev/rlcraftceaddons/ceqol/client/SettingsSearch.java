@@ -93,7 +93,23 @@ final class SettingsSearch {
         CHAMPION("ceqol.tools.mobs.champion", TOOLS, 7, "冠军 星级 champion"),
         BLIGHT("ceqol.tools.mobs.blightToggle", TOOLS, 7, "紫火 blight"),
         TOOL_PAGE(TOOLS, "实用工具 tools"),
-        FEATURE_PAGE(FEATURES, "功能开关 switches feature settings");
+        FEATURE_PAGE(FEATURES, "功能开关 switches feature settings"),
+        COMPAT_PAGE(COMPATIBILITY, "兼容检查 接管 依赖 冲突 重复 compatibility diagnostics");
+
+        int toolButton() {
+            switch (this) {
+                case RARE: return 40;
+                case CHAMPION: return 42;
+                case BLIGHT: return 45;
+                case PLAN_BOOKS: return 70;
+                case ENCHANT_OFFERS: return 71;
+                case AUTO_ROLL: return 72;
+                case CAMERA: return 73;
+                case QUICK_POINT: return 74;
+                case CONTAINER_GLOW: case MUTE_SOUNDS: case ANVIL_LEVEL: return 20;
+                default: return -1;
+            }
+        }
 
         final String titleKey;
         final int screen, control;
@@ -131,7 +147,27 @@ final class SettingsSearch {
     static final class Result {
         final Entry entry;
         final String title, location;
-        private final String indexedText;
+        private final String indexedText, normalizedTitle, source;
+
+        private static String origins(Entry e) {
+            switch(e) {
+                case XAERO_BIOMES: return "Xaero";
+                case LYCANITES_DROPS: return "Lycanites Mobs";
+                case LOOT_TABLE_DROPS: return "LootTweaker";
+                case HEI_COMMENTS: return "HEI JEI";
+                case HEI_PINYIN: return "HEI JEI JE Characters";
+                default: return e.source();
+            }
+        }
+
+        int rank(String query) {
+            if(normalizedTitle.equals(query))return 0;
+            if(source.equals(query))return 1;
+            if(normalizedTitle.startsWith(query))return 2;
+            if(normalizedTitle.contains(query))return 3;
+            if(entry.toolButton()>=0 && entry.keywords.contains(query))return 4;
+            return 5;
+        }
 
         Result(Entry entry, Function<String, String> translate) {
             this.entry = entry;
@@ -145,7 +181,9 @@ final class SettingsSearch {
                     ? dev.rlcraftceaddons.ceqol.client.tools.SoundPreset.searchText(entry.control - 3, translate) : "";
             String help = entry.feature != null && Feature.SETTINGS_COMMENTS.enabled()
                     ? " " + translate.apply(entry.titleKey + ".help") : "";
-            indexedText = normalize(title + " " + entry.source() + " " + location + " " + entry.keywords + sounds + help);
+            normalizedTitle = normalizedQuery(title);
+            source = normalizedQuery(origins(entry));
+            indexedText = normalize(title + " " + source + " " + location + " " + entry.keywords + sounds + help);
         }
     }
 
@@ -158,12 +196,16 @@ final class SettingsSearch {
     static List<Result> find(List<Result> index, String query) {
         String normalized = normalizedQuery(query);
         List<Result> matches = new ArrayList<>();
-        if (normalized.isEmpty()) return matches;
-        String[] words = SPACES.split(normalized);
+        boolean bySource=normalized.startsWith("@");
+        String term=bySource?normalized.substring(1).trim():normalized;
+        if (term.isEmpty()) return matches;
+        String[] words = SPACES.split(term);
         for (Result result : index) {
             boolean matched = true;
             for (String word : words) {
-                if (!result.indexedText.contains(word)
+                if (bySource) {
+                    if (!result.source.contains(word)) { matched=false; break; }
+                } else if (!result.indexedText.contains(word)
                         && !dev.rlcraftceaddons.ceqol.client.tools.SearchSupport.settingsMatch(result.indexedText, word)) {
                     matched = false;
                     break;
@@ -171,6 +213,7 @@ final class SettingsSearch {
             }
             if (matched) matches.add(result);
         }
+        matches.sort(java.util.Comparator.comparingInt(r -> r.rank(term)));
         return matches;
     }
 

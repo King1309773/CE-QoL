@@ -1,5 +1,27 @@
 # CE QoL 验证记录
 
+## 1.6.2 个人备份、兼容检查和设置搜索
+
+- 2026-12-17，`dist/ceqol-1.6.2.jar` 的 SHA-256 为 `6AC6FD3995E9AFC3F45D6A38A0102E7B8426FA58C8A4526A76B91BC2E9E1A61C`。离线 test build、JER 合并和压缩包完整性检查通过。136 个测试类共 696 项通过，无跳过。对照 v涛.5 校验了 1534 个中文键，未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。
+- 中英文静音隔离客户端 `build/runtime-config-1450-162e-{zh,en}/stdout.log` 均记录 SMOKE_PERSONAL_BACKUP_PASS、SMOKE_OPTION_SOURCES_PASS、SMOKE_SETTINGS_SEARCH_PASS、SMOKE_FEATURE_REVIEW_PASS 和 SMOKE_COMPLETE。测试包含修改备份后分组恢复、运行中检查开关与范围、撤销、按来源过滤、搜索定位及小窗口翻页。取消保存的检查对比操作前后的文件内容，允许此前已保存过设置。
+- 保留其他辅助模组的 v涛.5 静音副本 `build/compat-162b/stdout.log` 记录 CE_COMPAT_PASS 和 DROPS_SMOKE_COMPLETE。在这份配置下，42 项里有 18 项由其他模组提供同类功能，CE QoL 对应开关均关闭。DebrisClient 15 项，BluesClient、HE Characters 和 Great Scrollable Tooltips 各 1 项。已适配的检查项中，0 项需要留意。此结果仅反映该副本的已知功能与配置。此处使用调整刷怪笼缓冲区之前的构建，与最终包对比只有 SpawnerAlerts.class 不同。
+
+### 1.6.2 扫描与设置页性能
+
+在 v涛.5 静音隔离副本里暂时排除 BluesClient、DebrisClient 和 Great Scrollable Tooltips，确保 CE QoL 自己执行相关逻辑。向客户端加载列表临时增加 512 个生物和 1024 个方块实体，检测到 70 个高亮生物、256 个箱子和 64 个目标刷怪笼。生物和刷怪笼与旧版的数量一致。刷怪笼移除、重新出现和关闭检测后的清理均通过。测试方法见[性能测试说明](verification/performance/README.md)，日志在 build/scan-162d/stdout.log。
+
+同一 JVM 交替运行 v1.6.1 的三个类与最终版，每个扫描实现预热 8000 个周期，界面预热 200 次。下表单位为微秒，取 6 轮各自中位数和 P95 的中位数。
+
+| 测试项目 | 1.6.1 中位数 | 1.6.2 中位数 | 1.6.1 P95 | 1.6.2 P95 | 中位耗时下降轮数 |
+|---|---:|---:|---:|---:|---:|
+| 生物高亮，5 tick | 107.35 | 82.95 | 132.25 | 115.10 | 6/6 |
+| 刷怪笼，20 tick | 8.15 | 6.70 | 11.25 | 9.50 | 6/6 |
+| 探索与高亮页，绘制一次含 glFinish | 1944.95 | 1942.65 | 3138.85 | 2887.20 | 3/6 |
+
+容器高亮保留原有实现，10 tick 周期中位数 37.60 微秒，P95 为 45.20 微秒。三项检测关闭后每 100 tick 一批折算每 tick 中位数 0.059 微秒，P95 为 0.076 微秒。设置页没有稳定提升。上述数据仅测相应方法，不代表整包帧率变化。
+
+早期短预热中刷怪笼耗时波动大，延长预热后仅缓存枚举的版本仍比基线慢约 0.4 微秒。最终版本用两张表轮换，省去每轮复制。容器扫描和刷怪笼检测保持原有频率。
+
 ## 1.6.1 选项来源
 
 - 2026-12-16，`dist/ceqol-1.6.1.jar` 的 SHA-256 为 `BA435691C810350DF9BC27ABDE16DCE8BA2677490000C0F91F0E1A304E0ED808`。离线构建、合并 JER 和压缩包完整性检查通过。使用 v涛.5 补水规则及 v涛.3、v涛.5 的 GraveStone，136 个测试类共 691 项通过，无跳过。首次运行的备份测试替换临时文件时遇到 AccessDeniedException，后续两轮均通过。

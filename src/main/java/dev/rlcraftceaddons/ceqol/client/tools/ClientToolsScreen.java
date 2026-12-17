@@ -19,6 +19,7 @@ public final class ClientToolsScreen extends GuiScreen {
     private int group = -1;
     private final GuiScreen parent;
     private final ToolSwitch focus;
+    private int searchButton=-1;
     private ToolSettings draft = ToolSettings.live.copy();
     private final List<GuiTextField> fields = new ArrayList<>();
     private final String[] recent = ClientTools.recentSounds();
@@ -36,6 +37,11 @@ public final class ClientToolsScreen extends GuiScreen {
         this.parent = parent;
         this.tab = tab == 8 ? 4 : tab == 7 ? 3 : Math.max(0, Math.min(tab, 2));
         if (tab >= 3 && tab <= 6) group = tab - 3;
+    }
+
+    public ClientToolsScreen highlightOption(int id) {
+        searchButton=id;
+        return this;
     }
 
     private String tr(String key, Object... args) { return I18n.format("ceqol.tools." + key, args); }
@@ -183,6 +189,7 @@ public final class ClientToolsScreen extends GuiScreen {
     }
 
     private void labels() {
+        if(group<0 && !roster) ConfigButton.highlight(buttonList,searchButton);
         for (GuiButton b : buttonList) {
             if (b.id >= 70 && b.id < 75) {
                 ((ConfigButton)b).toggle(draft.actions.contains(ACTIONS[b.id-70]));
@@ -284,7 +291,7 @@ public final class ClientToolsScreen extends GuiScreen {
             return;
         }
         if (b.id >= 10 && b.id <= 14) {
-            if (accept()) { tab = b.id - 10; resetFields(); }
+            if (accept()) { searchButton=-1; tab = b.id - 10; resetFields(); }
             return;
         }
         switch (b.id) {

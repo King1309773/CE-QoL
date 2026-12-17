@@ -36,7 +36,7 @@ import org.lwjgl.input.Mouse;
 public final class CEQoLConfigScreen extends GuiScreen {
     public static final int DONE = 0, TEMPERATURE = 1, CONTROLS = 2, THIRST = 3, QUALITY = 4,
             AUTO_FISH = 5, FISHING_SETTINGS = 6, PRESETS = 7, HUD_EDITOR = 8, FEATURES = 9, BACKUP = 15,
-            SHARED_SETTINGS = 16, TOOLS = 18, SHORTCUTS = 19;
+            SHARED_SETTINGS = 16, TOOLS = 18, SHORTCUTS = 19, COMPATIBILITY = 21;
     private static final int FIRST_TAB = 10;
     private static final int CLEAR_SEARCH = 12, PREVIOUS_RESULT_PAGE = 13, NEXT_RESULT_PAGE = 14;
     private static final int GUIDE = 17;
@@ -63,6 +63,11 @@ public final class CEQoLConfigScreen extends GuiScreen {
     public CEQoLConfigScreen(GuiScreen parent) {
         this.parent = parent;
         if (navigation.last != null) tab = navigation.last.ordinal() % 2;
+    }
+
+    CEQoLConfigScreen fromSource(String source) {
+        query="@"+source;
+        return this;
     }
 
     @Override public void initGui() {
@@ -149,14 +154,17 @@ public final class CEQoLConfigScreen extends GuiScreen {
         if (conflictCount>0) shortcut.packedFGColour=0xFFC05A;
         addButton(new MenuButton(CLEAR_SEARCH, panelX + panelWidth - PADDING - 20, panelY + 33,
                 20, 20, "\u00d7", tr("search.clear"), ItemStack.EMPTY, false)).enabled = !query.isEmpty();
-        int available = contentWidth - 2 * GUTTER;
-        int doneWidth = Math.min(92, available / 3);
-        int keysWidth = (available - doneWidth) / 2;
-        int backupWidth = available - doneWidth - keysWidth;
+        int gap = tiny ? 3 : GUTTER;
+        int available = contentWidth - 3 * gap;
+        int doneWidth = available / 5;
+        int keysWidth = (available - doneWidth) / 3;
+        int backupWidth = available - doneWidth - 2 * keysWidth;
         addButton(new MenuButton(CONTROLS, panelX + PADDING, panelY + footerTop,
             keysWidth, 20, nav(tiny?"keysShort":"keys"), tr("detail.2"), ItemStack.EMPTY, false));
-        addButton(new MenuButton(BACKUP, panelX + PADDING + keysWidth + GUTTER, panelY + footerTop,
+        addButton(new MenuButton(BACKUP, panelX + PADDING + keysWidth + gap, panelY + footerTop,
             backupWidth, 20, nav(tiny?"backupsShort":"BACKUPS"), nav("BACKUPS.tip"), ItemStack.EMPTY, false));
+        addButton(new MenuButton(COMPATIBILITY, panelX + PADDING + keysWidth + backupWidth + 2 * gap,
+            panelY + footerTop, keysWidth, 20, tiny?nav("compatShort"):tr("entry.21"),tr("detail.21"),ItemStack.EMPTY,false));
         addButton(new MenuButton(DONE, panelX + panelWidth - PADDING - doneWidth, panelY + footerTop,
             doneWidth, 20, I18n.format("gui.done"), "", ItemStack.EMPTY, true));
     }
@@ -242,6 +250,9 @@ public final class CEQoLConfigScreen extends GuiScreen {
                     Result result = results.get(button.id - FIRST_RESULT);
                     SettingsSearch.Entry entry = result.entry;
                     if (entry.feature != null) mc.displayGuiScreen(new CategoryScreen(this,Category.of(entry),entry));
+                    else if (entry.screen==TOOLS && entry.toolButton()>=0)
+                        mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(this,entry.control)
+                                .highlightOption(entry.toolButton()));
                     else openEntry(this,entry.screen,entry.control,entry.feature);
                 } else if (button.id>=FIRST_CATEGORY && button.id<FIRST_CATEGORY+8) {
                     mc.displayGuiScreen(new CategoryScreen(this,Category.values()[button.id-FIRST_CATEGORY],null));
@@ -270,6 +281,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
             case HUD_EDITOR: mc.displayGuiScreen(new UnifiedHudEditor(from)); break;
             case FEATURES: mc.displayGuiScreen(new FeatureConfigScreen(from, feature)); break;
             case TOOLS: mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(from,control)); break;
+            case COMPATIBILITY: mc.displayGuiScreen(CompatibilityReport.open(from,mc)); break;
             case BACKUP: mc.displayGuiScreen(new PersonalBackupScreen(from)); break;
             case SHARED_SETTINGS: mc.displayGuiScreen(new SharedSettingsScreen(from)); break;
             default: break;

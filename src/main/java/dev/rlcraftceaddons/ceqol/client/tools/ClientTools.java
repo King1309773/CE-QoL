@@ -47,7 +47,9 @@ public final class ClientTools {
             this.mod = mod; this.type = type; this.field = field;
         }
 
-        boolean active() {
+        boolean active() { return !Boolean.FALSE.equals(probe()); }
+
+        Boolean probe() {
             if (!Loader.isModLoaded(mod)) return false;
             try {
                 if (!checked) {
@@ -55,11 +57,11 @@ public final class ClientTools {
                     option = Class.forName(type).getField(field).get(null);
                     getter = option.getClass().getMethod("getBooleanValue");
                 }
-                return getter == null || Boolean.TRUE.equals(getter.invoke(option));
+                return getter == null ? null : (Boolean)getter.invoke(option);
             } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
                 // With an unknown build, give the installed client priority.
                 getter = null;
-                return true;
+                return null;
             }
         }
     }

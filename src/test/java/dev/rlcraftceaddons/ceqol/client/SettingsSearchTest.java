@@ -65,4 +65,16 @@ public class SettingsSearchTest {
     private SettingsSearch.Result first(String query) {
         return SettingsSearch.find(index, query).get(0);
     }
+
+    @Test public void specificToolsRankBeforeBroadPagesAndSourceFiltersExcludeKeywords() {
+        assertEquals(CHAMPION,first("冠军").entry);
+        assertEquals(BLIGHT,first("紫火").entry);
+        assertEquals(45,first("紫火").entry.toolButton());
+        assertEquals(74,first("Waystones").entry.toolButton());
+        assertEquals(QUICK_POINT,first("@Waystones").entry);
+        assertEquals(2,SettingsSearch.find(index,"@Xaero").size());
+        assertEquals(5,SettingsSearch.find(index,"@Quality Tools").size());
+        assertTrue(SettingsSearch.find(index,"@").isEmpty());
+        assertEquals(COMPAT_PAGE,first("兼容检查").entry);
+    }
 }

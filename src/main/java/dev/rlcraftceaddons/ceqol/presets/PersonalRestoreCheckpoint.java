@@ -1,6 +1,7 @@
 package dev.rlcraftceaddons.ceqol.presets;
 
 import com.google.gson.JsonObject;
+import dev.rlcraftceaddons.ceqol.client.BackupOptions;
 import com.google.gson.JsonPrimitive;
 import dev.rlcraftceaddons.reforgingquality.SavedReforgeTargets.Groups;
 import dev.rlcraftceaddons.visualcontrols.binding.BindingProfile;
@@ -19,6 +20,7 @@ final class PersonalRestoreCheckpoint {
     static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final String FORMAT = "ceqol-personal-restore-undo";
 
+    final BackupOptions.Plan options;
     final PresetUndo settings;
     final BindingProfile beforeKeys, appliedKeys;
     final Map<String, Groups> beforeTargets, appliedTargets;
@@ -27,7 +29,8 @@ final class PersonalRestoreCheckpoint {
 
     private PersonalRestoreCheckpoint(PresetUndo settings, BindingProfile beforeKeys, BindingProfile appliedKeys,
             Map<String, Groups> beforeTargets, Map<String, Groups> appliedTargets, boolean activeOnly,
-            PersonalPortableGroups beforePortable, PersonalPortableGroups appliedPortable) {
+            PersonalPortableGroups beforePortable, PersonalPortableGroups appliedPortable, BackupOptions.Plan options) {
+        this.options = options;
         this.settings = settings;
         this.beforeKeys = beforeKeys;
         this.appliedKeys = appliedKeys;
@@ -75,13 +78,18 @@ final class PersonalRestoreCheckpoint {
         return new PersonalRestoreCheckpoint(settings, new BindingProfile("Before restore", beforeKeys),
                 new BindingProfile("After restore", appliedKeys), beforeTargets, appliedTargets, preview.legacyTargets,
                 new PersonalPortableGroups(beforeProfiles, beforeFavorites),
-                new PersonalPortableGroups(appliedProfiles, appliedFavorites));
+                new PersonalPortableGroups(appliedProfiles, appliedFavorites),
+                preview.options == null || preview.options.changes.isEmpty() ? null : preview.options);
     }
 
     byte[] encode() throws IOException {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT);
-        root.addProperty("version", 3);
+        root.addProperty("version", options == null ? 3 : 4);
+        if (options != null) {
+            root.add("options_before", options.before.encode());
+            root.add("options_after", options.after.encode());
+        }
         if (settings != null) root.add("settings", settings.document());
         root.add("keys_before", BindingProfileStore.document(beforeKeys));
         root.add("keys_after", BindingProfileStore.document(appliedKeys));
@@ -106,8 +114,8 @@ final class PersonalRestoreCheckpoint {
                 throw new IOException("Unsupported personal restore undo checkpoint");
             }
             int versionNumber = version.getAsBigDecimal().intValueExact();
-            int fields = (root.has("settings") ? 8 : 7) + (versionNumber == 3 ? 4 : 0);
-            if (versionNumber < 1 || versionNumber > 3 || root.size() != fields) {
+            int fields = (root.has("settings") ? 8 : 7) + (versionNumber == 4 ? 6 : versionNumber == 3 ? 4 : 0);
+            if (versionNumber < 1 || versionNumber > 4 || root.size() != fields) {
                 throw new IOException("Unsupported personal restore undo checkpoint");
             }
             PresetUndo settings = root.has("settings")
@@ -131,7 +139,9 @@ final class PersonalRestoreCheckpoint {
                     : PersonalPortableGroups.decode(root.getAsJsonObject("profiles_after"),
                             root.getAsJsonObject("favorites_after"));
             return new PersonalRestoreCheckpoint(settings, beforeKeys, appliedKeys, beforeTargets, appliedTargets,
-                    root.get("active_only").getAsBoolean(), beforePortable, appliedPortable);
+                    root.get("active_only").getAsBoolean(), beforePortable, appliedPortable,
+                    versionNumber < 4 ? null : BackupOptions.recorded(root.getAsJsonObject("options_before"),
+                            root.getAsJsonObject("options_after")));
         } catch (RuntimeException malformed) {
             throw new IOException("Malformed personal restore undo checkpoint", malformed);
         }
@@ -157,6 +167,6 @@ final class PersonalRestoreCheckpoint {
             applied.put(pool, PersonalTargetLibrary.activeOnly(name, entry.getValue()));
         }
         return new PersonalRestoreCheckpoint(settings, beforeKeys, appliedKeys, before, applied, true,
-                PersonalPortableGroups.EMPTY, PersonalPortableGroups.EMPTY);
+                PersonalPortableGroups.EMPTY, PersonalPortableGroups.EMPTY, null);
     }
 }

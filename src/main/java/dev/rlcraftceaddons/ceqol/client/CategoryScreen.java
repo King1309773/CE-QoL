@@ -33,7 +33,8 @@ final class CategoryScreen extends GuiScreen {
     private final List<Entry> visible=new ArrayList<>();
     private final Map<Entry,State> states=new EnumMap<>(Entry.class);
     private final Map<Entry,String> owners=new EnumMap<>(Entry.class), missing=new EnumMap<>(Entry.class);
-    private final Map<Entry,String> rowTitles=new EnumMap<>(Entry.class);
+    private final Map<Entry,String> rowTitles=new EnumMap<>(Entry.class), rowStates=new EnumMap<>(Entry.class);
+    private final int[] stateX=new int[Entry.values().length];
     private final Set<Entry> viewed=EnumSet.noneOf(Entry.class);
     private final Map<Entry,KeyBinding> keys=new EnumMap<>(Entry.class);
     private int page,rows,step,left,span,top,footer;
@@ -119,7 +120,7 @@ final class CategoryScreen extends GuiScreen {
     }
     private void build() {
         buttonList.clear();
-        rowTitles.clear();
+        rowTitles.clear(); rowStates.clear();
         page=Math.min(Math.max(0,page),pages()-1);
         int count=Math.min(rows,visible.size()-page*rows);
         int capacity=Math.min(rows,Math.max(1,category==Category.FAVORITES?navigation.favorites().size():category.entries.size()));
@@ -136,8 +137,13 @@ final class CategoryScreen extends GuiScreen {
             Entry e=visible.get(page*rows+i);
             viewed.add(e);
             int available=titleWidth(e);
-            String state=status(e);
-            if (!state.isEmpty()) available-=fontRenderer.getStringWidth(fit(fontRenderer,state,available/2))+6;
+            String state=fit(fontRenderer,status(e),available/2);
+            if (!state.isEmpty()) {
+                int size=fontRenderer.getStringWidth(state);
+                stateX[e.ordinal()]=left+(span<300?4:24)+available+3-size;
+                rowStates.put(e,state);
+                available-=size+6;
+            }
             rowTitles.put(e,SettingLabel.fit(fontRenderer,available,I18n.format(e.titleKey),e.source()));
             int y=top+step*i+(span<300?16:(step-20)/2);
             boolean star=navigation.pinned(e);
@@ -172,7 +178,7 @@ final class CategoryScreen extends GuiScreen {
         if (draft.edits.containsKey(e)) return tr("pending");
         State state=states.get(e);
         if (state!=null && state!=State.ENABLED && state!=State.DISABLED) return tr("state."+state.key);
-        if (owners.containsKey(e) && draft.on(e)) return nav("overlap");
+        if (owners.containsKey(e) && draft.on(e)) return nav(CompatibilityReport.delegated(e)?"delegated":"overlap");
         if (navigation.isNew(e)) return nav("new");
         if (category==Category.FAVORITES) return I18n.format(Category.of(e).key());
         return "";
@@ -188,17 +194,13 @@ final class CategoryScreen extends GuiScreen {
     private void drawRow(Entry e,int y,boolean hover) {
         boolean narrow=span<300;
         int textX=left+(narrow?4:24);
-        int available=titleWidth(e);
-        int right=textX+available+3;
         drawRect(left,y,left+span,y+step-2,hover?0x77555575:0x60000000);
         if (draft.edits.containsKey(e) || e==target) drawRect(left,y,left+2,y+step-2,0xFFFFCC66);
-        String state=status(e);
+        String state=rowStates.get(e);
         int line=narrow?y+3:y+(step-2-fontRenderer.FONT_HEIGHT)/2;
-        if (!state.isEmpty()) {
-            state=fit(fontRenderer,state,available/2);
-            int size=fontRenderer.getStringWidth(state);
+        if (state!=null) {
             int color=states.get(e)==State.MISSING?0xA0A0A0:0xFFD073;
-            drawString(fontRenderer,state,right-size,line,color);
+            drawString(fontRenderer,state,stateX[e.ordinal()],line,color);
         }
         drawString(fontRenderer,rowTitles.get(e),textX,line,0xFFFFFF);
     }
@@ -253,7 +255,7 @@ final class CategoryScreen extends GuiScreen {
                 lines.add(tr("defaults",label(false)));
             }
         }
-        if (owners.containsKey(e)) lines.add(nav("owner",owners.get(e)));
+        if (owners.containsKey(e)) lines.add(CompatibilityReport.note(e,owners.get(e)));
         if (keys.containsKey(e)) lines.add(I18n.format("ceqol.tools.bind",keys.get(e).getDisplayName()));
         GuiUtils.drawHoveringText(ItemStack.EMPTY,lines,x,y,width,height,Math.min(230,width-12),fontRenderer);
     }
@@ -266,7 +268,7 @@ final class CategoryScreen extends GuiScreen {
                 lines.add(new Line(tr(cancel?"review.cancel_restart":FeatureConfigScreen.timing(e.feature)),0xFFD073));
                 if (e==Entry.BAUBLE_REFILL && draft.on(e)) lines.add(new Line(tr("baubleRefill.help"),0xFFD073));
             }
-            if (owners.containsKey(e) && draft.on(e)) lines.add(new Line(nav("owner",owners.get(e)),0xFFD073));
+            if (owners.containsKey(e) && draft.on(e)) lines.add(new Line(CompatibilityReport.note(e,owners.get(e)),0xFFD073));
             if (states.get(e)==State.MISSING) lines.add(new Line(tr("state.missing_detail",missing.get(e)),0xBBBBBB));
         }
         mc.displayGuiScreen(new SettingsChangesScreen(this,lines,tr("review.title"),tr("review.count",draft.edits.size()),
@@ -278,6 +280,27 @@ final class CategoryScreen extends GuiScreen {
                     mc.displayGuiScreen(this);
                 }));
     }
+    @Override protected void mouseClicked(int x,int y,int button) throws IOException {
+        if(!small && button==0 && y>=top) {
+            int row=(y-top)/step, index=page*rows+row;
+            if(row<rows && index<visible.size()) {
+                Entry entry=visible.get(index);
+                int labelX=left+(span<300?4:24);
+                int line=top+row*step+(span<300?3:(step-2-fontRenderer.FONT_HEIGHT)/2);
+                String title=rowTitles.get(entry);
+                int suffix=title.indexOf("§7");
+                if(suffix>0 && y>=line-1 && y<=line+fontRenderer.FONT_HEIGHT &&
+                        x>=labelX+fontRenderer.getStringWidth(title.substring(0,suffix)) &&
+                        x<labelX+fontRenderer.getStringWidth(title)) {
+                    Runnable open=()->mc.displayGuiScreen(new CEQoLConfigScreen(this).fromSource(entry.source()));
+                    if(draft.edits.isEmpty())open.run(); else review(open);
+                    return;
+                }
+            }
+        }
+        super.mouseClicked(x,y,button);
+    }
+
     private void turn(int delta) { if (!small) { moved=true; page+=delta; build(); } }
     private void leave() {
         try { navigation.visited(viewed); }

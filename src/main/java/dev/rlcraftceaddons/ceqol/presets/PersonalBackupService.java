@@ -2,6 +2,7 @@ package dev.rlcraftceaddons.ceqol.presets;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.rlcraftceaddons.ceqol.client.BackupOptions;
 import com.google.gson.JsonPrimitive;
 import dev.rlcraftceaddons.ceqol.compat.drops.MobDropFavoritesStore;
 import dev.rlcraftceaddons.reforgingquality.SavedReforgeTargets;
@@ -35,9 +36,10 @@ public final class PersonalBackupService {
     private static final String UNDO_DIRECTORY = "personal-backup-undo";
     private static final Object RESTORE_LOCK = new Object();
     private static final String FORMAT = "ceqol-personal-backup";
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss", Locale.ROOT);
+    private final java.io.File directory;
     private final PresetFiles files;
     private final PresetService presets;
     private final BindingEditor bindings;
@@ -47,7 +49,7 @@ public final class PersonalBackupService {
     private final Predicate<String> favoriteKnown;
 
     public enum Group {
-        TEMPERATURE, HYDRATION, FISHING, KEYS, TARGETS, PROFILES, FAVORITES;
+        TEMPERATURE, HYDRATION, FISHING, KEYS, TARGETS, PROFILES, FAVORITES, FEATURES, TOOLS, MOBS, SOUNDS, PINS;
 
         public String key() { return name().toLowerCase(Locale.ROOT); }
     }
@@ -58,6 +60,7 @@ public final class PersonalBackupService {
 
     PersonalBackupService(Path config, PresetService presets, BindingEditor bindings, SavedReforgeTargets targets,
             Predicate<String> favoriteKnown) {
+        this.directory = config.toFile();
         this.files = new PresetFiles(config);
         this.presets = presets;
         this.bindings = bindings;
@@ -82,6 +85,7 @@ public final class PersonalBackupService {
         PersonalPortableGroups portable = portableGroups(true, true);
         root.add("profiles", portable.encodeProfiles());
         root.add("favorites", portable.encodeFavorites());
+        root.add("options", BackupOptions.capture(directory).encode());
         byte[] bytes = PresetJson.encode(root);
         decode(bytes, name);
         for (int suffix = 0; suffix < 100; suffix++) {
@@ -155,7 +159,7 @@ public final class PersonalBackupService {
         }
         return new ApplyPreview(this, preset, keys, before, after, conflicts, snapshot.legacyTargets != null,
                 beforePortable, afterPortable, profileConflicts, replaceConflicts, missingProfileControls,
-                missingFavorites, full);
+                missingFavorites, full, BackupOptions.select(directory, snapshot.options, selected));
     }
 
     private PersonalPortableGroups portableGroups(boolean readProfiles, boolean readFavorites) throws IOException {
@@ -198,11 +202,12 @@ public final class PersonalBackupService {
                     checkpoint.beforePortable, checkpoint.appliedPortable);
             ApplyPreview plan = new ApplyPreview(this, settings, keys, before, after, Collections.emptyList(),
                     checkpoint.activeOnly, live, undone, Collections.emptyList(), false, Collections.emptyMap(),
-                    Collections.emptyList(), Collections.emptyList());
+                    Collections.emptyList(), Collections.emptyList(), BackupOptions.undo(directory, checkpoint.options));
             int recorded = checkpoint.beforeKeys.bindings().size()
                     + PersonalTargetLibrary.changes(checkpoint.beforeTargets, checkpoint.appliedTargets).size()
                     + PersonalPortableGroups.profileChanges(checkpoint.beforePortable, checkpoint.appliedPortable).size()
                     + PersonalPortableGroups.favoriteChanges(checkpoint.beforePortable, checkpoint.appliedPortable).size();
+            if (checkpoint.options != null) recorded += checkpoint.options.changes.size();
             if (checkpoint.settings != null) recorded += checkpoint.settings.describe(new PresetSchema()).size();
             return new UndoPreview(plan, recorded - plan.changeCount(), checkpoint, original);
         }
@@ -238,6 +243,7 @@ public final class PersonalBackupService {
         boolean appliedTargets = false;
         boolean appliedProfiles = false;
         boolean appliedFavorites = false;
+        boolean appliedOptions = false;
         boolean checkpointChanged = false;
         try {
             if (preview.bindings != null && (undo != null || !preview.bindings.changes.isEmpty())) {
@@ -262,6 +268,10 @@ public final class PersonalBackupService {
                     throw new StaleBackupException();
                 }
                 appliedFavorites = !preview.favoriteChanges.isEmpty();
+            }
+            if (preview.options != null) {
+                preview.options.apply(directory, false);
+                appliedOptions = true;
             }
             if (!Arrays.equals(original, readCheckpoint(file))) throw new StaleBackupException();
             if (undo == null) {
@@ -288,6 +298,10 @@ public final class PersonalBackupService {
                 } catch (IOException | RuntimeException rollback) {
                     failure.addSuppressed(rollback);
                 }
+            }
+            if (appliedOptions) {
+                try { preview.options.apply(directory, true); }
+                catch (IOException | RuntimeException rollback) { failure.addSuppressed(rollback); }
             }
             if (appliedFavorites) {
                 try {
@@ -337,7 +351,7 @@ public final class PersonalBackupService {
                 throw new IOException("Unsupported personal backup");
             }
             int versionNumber = version.getAsBigDecimal().intValueExact();
-            if (versionNumber < 1 || versionNumber > VERSION || root.size() != (versionNumber == 3 ? 7 : 5)) {
+            if (versionNumber < 1 || versionNumber > VERSION || root.size() != (versionNumber == 4 ? 8 : versionNumber == 3 ? 7 : 5)) {
                 throw new IOException("Unsupported personal backup");
             }
             JsonObject settings = root.getAsJsonObject("settings");
@@ -345,10 +359,11 @@ public final class PersonalBackupService {
             new PresetSchema().validate(settings);
             BindingProfile profile = BindingProfileStore.decode(PresetJson.encode(root.getAsJsonObject("keys")));
             JsonObject savedTargets = root.getAsJsonObject("targets");
-            if (versionNumber == 1) return new Snapshot(name, settings, profile, null, decodeTargets(savedTargets), null);
+            if (versionNumber == 1) return new Snapshot(name, settings, profile, null, decodeTargets(savedTargets), null, null);
             PersonalPortableGroups portable = versionNumber < 3 ? null : PersonalPortableGroups.decode(
                     root.getAsJsonObject("profiles"), root.getAsJsonObject("favorites"));
-            return new Snapshot(name, settings, profile, PersonalTargetLibrary.decode(savedTargets), null, portable);
+            return new Snapshot(name, settings, profile, PersonalTargetLibrary.decode(savedTargets), null, portable,
+                    versionNumber >= 4 ? BackupOptions.decode(root.getAsJsonObject("options")) : null);
         } catch (RuntimeException malformed) {
             throw new IOException("Invalid personal backup", malformed);
         }
@@ -391,9 +406,11 @@ public final class PersonalBackupService {
         private final Map<String, Groups> targets;
         private final Map<String, List<String>> legacyTargets;
         private final PersonalPortableGroups portable;
+        private final BackupOptions options;
 
         private Snapshot(String name, JsonObject settings, BindingProfile bindings, Map<String, Groups> targets,
-                Map<String, List<String>> legacyTargets, PersonalPortableGroups portable) {
+                Map<String, List<String>> legacyTargets, PersonalPortableGroups portable, BackupOptions options) {
+            this.options = options;
             this.name = name;
             this.settings = settings;
             this.bindings = bindings;
@@ -404,12 +421,14 @@ public final class PersonalBackupService {
 
         public EnumSet<Group> groups() {
             EnumSet<Group> present = EnumSet.allOf(Group.class);
+            if (options == null) present.removeAll(EnumSet.range(Group.FEATURES, Group.PINS));
             if (portable == null) present.removeAll(EnumSet.of(Group.PROFILES, Group.FAVORITES));
             return present;
         }
     }
 
     public static final class ApplyPreview {
+        public final BackupOptions.Plan options;
         public final PresetService.ApplyPreview settings;
         public final BindingProfilePlan bindings;
         public final List<TargetChange> targets;
@@ -428,7 +447,8 @@ public final class PersonalBackupService {
                 Map<String, Groups> beforeTargets, Map<String, Groups> afterTargets, List<TargetConflict> conflicts,
                 boolean legacyTargets, PersonalPortableGroups beforePortable, PersonalPortableGroups afterPortable,
                 List<String> profileConflicts, boolean replaceConflicts, Map<String, List<String>> missingProfileControls,
-                List<String> missingFavorites, List<String> fullFavorites) {
+                List<String> missingFavorites, List<String> fullFavorites, BackupOptions.Plan options) {
+            this.options = options;
             this.owner = owner;
             this.settings = settings;
             this.bindings = bindings;
@@ -451,7 +471,7 @@ public final class PersonalBackupService {
         public int changeCount() {
             return (settings == null ? 0 : settings.changes().size())
                     + (bindings == null ? 0 : bindings.changes.size()) + targets.size()
-                    + profileChanges.size() + favoriteChanges.size();
+                    + profileChanges.size() + favoriteChanges.size() + (options == null ? 0 : options.changes.size());
         }
     }
 
@@ -529,6 +549,6 @@ public final class PersonalBackupService {
     }
 
     public static final class StaleBackupException extends IOException {
-        private StaleBackupException() { super("Settings changed after the backup was reviewed"); }
+        public StaleBackupException() { super("Settings changed after the backup was reviewed"); }
     }
 }

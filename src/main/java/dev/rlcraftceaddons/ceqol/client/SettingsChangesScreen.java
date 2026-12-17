@@ -124,6 +124,10 @@ public class SettingsChangesScreen extends GuiScreen {
         if (!small && wheel != 0) setPage(page + (wheel < 0 ? 1 : -1));
     }
 
+    void actionFeedback(String text) {
+        for(GuiButton button:buttonList) if(button.id==0) button.displayString=text;
+    }
+
     private void addLine(String text, int color) {
         for (String line : fontRenderer.listFormattedStringToWidth(text, panelWidth - 16)) {
             lines.add(new Line(line, color));

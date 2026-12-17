@@ -58,6 +58,30 @@ public enum ToolSwitch {
         edits.forEach((key,on) -> key.set.accept(next,on));
         next.save();
     }
+    // Additional matches are informational only: never change or suppress a third-party setting.
+    private static final Map<String,ClientTools.Owner> PROBES=new java.util.HashMap<>();
+    public static String similar(String id) {
+        String[] names;
+        switch(id) {
+            case "ENCHANT_OFFERS": names=new String[]{"EnchantPreview"}; break;
+            case "AUTO_ROLL": case "BAUBLE_REROLL": names=new String[]{"AutoReforging"}; break;
+            case "BAUBLE_REFILL": names=new String[]{"RefillBaublesIgnoreNBT"}; break;
+            case "XAERO_BIOMES": names=new String[]{"XaeroTranslateBiome"}; break;
+            case "HIDE_NAUSEA": names=new String[]{"DisableNausea"}; break;
+            case "HIDE_BLINDNESS": names=new String[]{"DisableBlindness"}; break;
+            case "SHOW_INVISIBLE_MOBS": names=new String[]{"DisableInvisibility"}; break;
+            case "MUTE_SOUNDS": names=new String[]{"MuteAegis","MuteAnvil"}; break;
+            case "BLIGHT": names=new String[]{"BlightMobGlowing"}; break;
+            case "SETTINGS_PINYIN": names=new String[]{"PinYinSearch"}; break;
+            case "RARE": names=new String[]{"LibrarianGlowing","GoldenWyrmGlowing","DragonGlowing","SeaSerpentGlowing",
+                    "PixieGlowingFF","PixieGlowingIAF","StoneLingGlowing","SpectreGlowing","MimicGlowing"}; break;
+            default: return "";
+        }
+        for(String name:names) if(Boolean.TRUE.equals(PROBES.computeIfAbsent(name,SearchSupport::owner).probe()))
+            return "DebrisClient";
+        return "";
+    }
+
     public static String owner(String id) {
         switch(id) {
             case "CONTAINER_GLOW": return ClientTools.BLUE.active() ? "BluesClient" : "";
@@ -69,7 +93,7 @@ public enum ToolSwitch {
             case "SCROLL_TOOLTIPS": return LongTooltips.otherOwner();
             case "WARN_WITHER": case "WARN_GORGON": case "WARN_ELDER":
                 return SpawnerAlerts.blueActive(id.substring(5)) ? "BluesClient" : "";
-            default: return "";
+            default: return similar(id);
         }
     }
     public String missing() {

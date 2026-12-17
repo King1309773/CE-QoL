@@ -12,10 +12,27 @@ import net.minecraftforge.fml.common.Loader;
 final class NavigationState {
     private static final EnumSet<Entry> NEW = EnumSet.of(Entry.BAUBLE_REFILL, Entry.BAUBLE_REROLL,
             Entry.SCROLL_TOOLTIPS, Entry.WARN_WITHER, Entry.WARN_GORGON, Entry.WARN_ELDER);
-    private static final class Holder {
-        static final NavigationState INSTANCE = new NavigationState(new File(Loader.instance().getConfigDir(),"ceqol-navigation.cfg"));
+    private static NavigationState instance;
+    static NavigationState get() {
+        if (instance==null) instance=new NavigationState(new File(Loader.instance().getConfigDir(),"ceqol-navigation.cfg"));
+        return instance;
     }
-    static NavigationState get() { return Holder.INSTANCE; }
+
+    static NavigationState forBackup(File dir) throws IOException {
+        NavigationState disk=new NavigationState(new File(dir,"ceqol-navigation.cfg"));
+        if (disk.unreadable) throw new IOException("Unreadable menu settings");
+        if (instance!=null && instance.file.getCanonicalFile().equals(disk.file.getCanonicalFile())) {
+            if (!instance.pinList().equals(disk.pinList()) || !instance.seen.equals(disk.seen))
+                throw new IOException("Menu changed on disk");
+            return instance;
+        }
+        return disk;
+    }
+    String pinList() { return String.join(",",pins); }
+    void restorePins(Set<String> next) throws IOException {
+        write(next,seen);
+        pins.clear(); pins.addAll(next);
+    }
     final Map<Category,Entry> positions = new EnumMap<>(Category.class);
     Category last;
     private final File file;
@@ -45,8 +62,7 @@ final class NavigationState {
     void pin(Entry e) throws IOException {
         Set<String> next=new LinkedHashSet<>(pins);
         if (!next.remove(e.name())) next.add(e.name());
-        write(next,seen);
-        pins.clear(); pins.addAll(next);
+        restorePins(next);
     }
     void visited(Collection<Entry> visible) throws IOException {
         Set<String> next=new LinkedHashSet<>(seen);

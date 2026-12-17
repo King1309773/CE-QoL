@@ -308,7 +308,7 @@ final class PersonalBackupScreen extends GuiScreen {
             int index = 0;
             for (Group group : groups) {
                 int x = left + index % columns * (columnWidth + 6);
-                int y = 43 + index / columns * 20;
+                int y = 40 + index / columns * Math.min(20,(height-65)/((groups.size()+columns-1)/columns));
                 ConfigButton button = addButton(new ConfigButton(FIRST_GROUP + group.ordinal(),
                         x, y, columnWidth, 18, ""));
                 setGroupLabel(button, group);
@@ -349,11 +349,11 @@ final class PersonalBackupScreen extends GuiScreen {
                 if (height >= 80) line(I18n.format("ceqol.config.window_small"), 32, MUTED);
             } else {
                 line(snapshot.name, 27, MUTED);
-                line(feedback, height - 39, EMPHASIS);
+                if(!feedback.isEmpty()) line(feedback, height - 39, EMPHASIS);
             }
             super.drawScreen(x, y, ticks);
             for (GuiButton button : buttonList) {
-                if (button.isMouseOver() && fontRenderer.getStringWidth(button.displayString) > button.width - 8) {
+                if (button.isMouseOver() && fontRenderer.getStringWidth(button.displayString) > button.width - 26) {
                     drawHoveringText(Collections.singletonList(button.displayString), x, y);
                     return;
                 }
@@ -394,9 +394,46 @@ final class PersonalBackupScreen extends GuiScreen {
         }
     }
 
+    private static String optionName(String key) {
+        if(key.startsWith("features."))return I18n.format("ceqol."+key);
+        if(I18n.hasKey("ceqolbackup.option."+key))return tr("option."+key);
+        String tool=key.startsWith("actions.")?key.substring(8):key;
+        return I18n.hasKey("ceqol.tools."+tool)?I18n.format("ceqol.tools."+tool):key;
+    }
+    private static String optionValue(String key,String value) {
+        if(value.isEmpty())return tr("emptyValue");
+        if("true".equals(value)||"false".equals(value))return I18n.format("options."+("true".equals(value)?"on":"off"));
+        if("containers.color".equals(key))return String.format(java.util.Locale.ROOT,"#%06X",Integer.parseInt(value));
+        if(key.equals("menu.favorites")||key.equals("sounds.presets")) {
+            List<String> names=new ArrayList<>();
+            for(String id:value.split(","))names.add(I18n.format(key.equals("menu.favorites")?
+                    SettingsSearch.Entry.valueOf(id).titleKey:"ceqol.tools.sound."+id));
+            return String.join(", ",names);
+        }
+        return value;
+    }
+
     private static List<Line> reviewLines(ApplyPreview plan) {
         List<Line> lines = new ArrayList<>();
         if (plan.settings != null) lines.addAll(PresetChangesScreen.format(plan.settings.changes()));
+        if (plan.options != null) {
+            for(Group group:Group.values()) {
+                boolean heading=false;
+                for(String k:plan.options.changes) {
+                    if(BackupOptions.group(k)!=group)continue;
+                    if(!heading) {lines.add(new Line(tr("scope."+group.key()),EMPHASIS));heading=true;}
+                    lines.add(new Line(tr("optionChange",optionName(k),optionValue(k,plan.options.oldValue(k)),
+                            optionValue(k,plan.options.newValue(k))),TEXT));
+                    if(k.equals("features.baubleRefill") && plan.options.newValue(k).equals("true"))
+                        lines.add(new Line(I18n.format("ceqol.features.baubleRefill.help"),EMPHASIS));
+                    if(k.startsWith("features.")) for(dev.rlcraftceaddons.ceqol.config.Feature feature:
+                            dev.rlcraftceaddons.ceqol.config.Feature.values())
+                        if(k.equals("features."+feature.key) && feature.restart
+                                && feature.enabled()!=Boolean.parseBoolean(plan.options.newValue(k)))
+                            lines.add(new Line(I18n.format("ceqol.features.restart"),EMPHASIS));
+                }
+            }
+        }
         if (plan.bindings != null) addBindings(lines, plan.bindings);
         if (!plan.targets.isEmpty() || !plan.targetConflicts.isEmpty()) {
             lines.add(new Line(tr("scope.targets"), EMPHASIS));

@@ -131,6 +131,7 @@ public final class MobHighlightsSmoke {
             } else {
                 check(marked.isEmpty(),"range "+marked);
                 option("range",64); option("stars",3); option("blight",true);
+                if (Boolean.getBoolean("drops.scanBench")) ScanBench.run(mc);
                 mc.displayGuiScreen((GuiScreen)Class.forName(PREFIX+"ClientToolsScreen")
                         .getConstructor(GuiScreen.class,int.class).newInstance(null,7));
             }

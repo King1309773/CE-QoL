@@ -73,6 +73,17 @@ final class PersonalBackupSmoke {
                             && json.contains(conflictName) && json.contains(addedName) && json.contains(red) && json.contains(blue),
                     "The backup did not capture settings, bindings and the full target library");
 
+            int oldRange=dev.rlcraftceaddons.ceqol.client.tools.ToolSettings.highlightRange();
+            com.google.gson.JsonObject document=new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+            com.google.gson.JsonObject options=document.getAsJsonObject("options");
+            int newRange=oldRange==55?77:55;
+            boolean oldRod=dev.rlcraftceaddons.ceqol.config.Feature.FISHING_ROD_ONLY.enabled();
+            options.addProperty("containers.range",String.valueOf(newRange));
+            options.addProperty("features.fishingRodOnly",String.valueOf(!oldRod));
+            options.addProperty("mobs.stars","6");
+            options.addProperty("sounds.rules","fixture:test");
+            options.addProperty("menu.favorites","QUICK_POINT,BLIGHT");
+            Files.write(exported,document.toString().getBytes(StandardCharsets.UTF_8));
             int temporaryKey = oldKey == 68 ? 67 : 68;
             jump.setKeyModifierAndCode(KeyModifier.NONE, temporaryKey);
             KeyBinding.resetKeyBindingArrayAndHash();
@@ -90,6 +101,13 @@ final class PersonalBackupSmoke {
             ThirstPreviewConfig.showTooltip = !tooltip;
             click(library, 10);
             GuiScreen scope = mc.currentScreen;
+            for(int i=10;i<=21;i++)find(scope,i);
+            net.minecraft.client.renderer.GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
+            TooltipSmoke.GuiDrive.capture("backup-groups");
+            int width=scope.width,height=scope.height;
+            scope.setWorldAndResolution(mc,176,184);
+            if(find(scope,21).y+find(scope,21).height>find(scope,1).y)throw new AssertionError("Group overlaps review");
+            scope.setWorldAndResolution(mc,width,height);
             click(scope, 1);
             GuiScreen review = mc.currentScreen;
             List<?> content = (List<?>) TooltipSmoke.HudChecks.field(review, "content");
@@ -131,8 +149,14 @@ final class PersonalBackupSmoke {
             review = mc.currentScreen;
             require(!hasLine((List<?>) TooltipSmoke.HudChecks.field(review, "content"),
                     I18n.format("ceqol.presets.field.hydration.showTooltip")), "Unchecked hydration appeared in the preview");
+            List<?> optionReview=(List<?>)TooltipSmoke.HudChecks.field(review,"content");
+            for(String section:new String[]{"features","tools","mobs","sounds","pins"})
+                require(hasLine(optionReview,I18n.format("ceqolbackup.scope."+section)), "Missing group "+section);
+            net.minecraft.client.renderer.GlStateManager.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT);
             TooltipSmoke.GuiDrive.capture("personal-backup-review");
             click(review, 0);
+            require(dev.rlcraftceaddons.ceqol.client.tools.ToolSettings.highlightRange()==newRange &&
+                    dev.rlcraftceaddons.ceqol.config.Feature.FISHING_ROD_ONLY.enabled()!=oldRod,"Runtime settings stale");
             require(mc.currentScreen == library && jump.getKeyCode() == oldKey
                             && jump.getKeyModifier() == oldModifier && ThirstPreviewConfig.showTooltip != tooltip
                             && targets.load("tools").equals(Collections.singletonList("quality.legendary.name"))
@@ -175,6 +199,8 @@ final class PersonalBackupSmoke {
                 require(button.id != 6 || !button.enabled, "The backup undo could be applied twice");
             }
             click(library, 0);
+            require(dev.rlcraftceaddons.ceqol.client.tools.ToolSettings.highlightRange()==oldRange &&
+                    dev.rlcraftceaddons.ceqol.config.Feature.FISHING_ROD_ONLY.enabled()==oldRod,"Undo did not refresh runtime settings");
             System.out.println("SMOKE_PERSONAL_BACKUP_PASS export=true scope=true preview=true cancel=true selective=true "
                     + "undo=true fullTargets=true archive=true conflictPreview=true profiles=true favorites=true missing=true");
         } finally {

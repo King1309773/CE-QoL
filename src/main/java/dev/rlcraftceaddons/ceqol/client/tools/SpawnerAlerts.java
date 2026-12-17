@@ -31,10 +31,11 @@ public final class SpawnerAlerts {
         }
     }
 
+    private static final Kind[] KINDS=Kind.values();
     private World world;
     private int ticks;
-    private final Map<BlockPos,Kind> visible=new HashMap<>();
-    private final Map<BlockPos,Kind> previous=new HashMap<>();
+    private Map<BlockPos,Kind> visible=new HashMap<>();
+    private Map<BlockPos,Kind> previous=new HashMap<>();
     private final Map<BlockPos,Integer> announced=new HashMap<>();
     private final Map<AxisAlignedBB,Integer> boxes=new LinkedHashMap<>();
     private static final Field DATA=field();
@@ -75,11 +76,14 @@ public final class SpawnerAlerts {
 
     private void scan(Minecraft mc) {
         int range=ToolSettings.highlightRange();
-        previous.clear(); previous.putAll(visible);
+        // Keep the last scan for arrival checks, reusing the older buffer for new positions.
+        Map<BlockPos,Kind> reuse=previous;
+        previous=visible;
+        visible=reuse;
         boxes.clear(); visible.clear();
         announced.values().removeIf(at->ticks-at>=1200);
         EnumSet<Kind> draw=EnumSet.noneOf(Kind.class);
-        for (Kind k:Kind.values()) if (k.toggle.enabled() && !k.blue.active()) draw.add(k);
+        for (Kind k:KINDS) if (k.toggle.enabled() && !k.blue.active()) draw.add(k);
         Map<Kind,BlockPos> nearest=new EnumMap<>(Kind.class);
         for (TileEntity te:world.loadedTileEntityList) {
             if (!(te instanceof TileEntityMobSpawner) || te.isInvalid()) continue;
@@ -87,7 +91,7 @@ public final class SpawnerAlerts {
             double distance=mc.player.getDistanceSqToCenter(pos);
             if (distance>range*range || !world.isBlockLoaded(pos)) continue;
             String id=id((TileEntityMobSpawner)te);
-            for (Kind kind:Kind.values()) if (kind.toggle.enabled() && kind.id.equals(id)) {
+            for (Kind kind:KINDS) if (kind.toggle.enabled() && kind.id.equals(id)) {
                 visible.put(pos,kind);
                 if (draw.contains(kind)) boxes.put(new AxisAlignedBB(pos).grow(0.006),kind.color);
                 if (previous.get(pos)==kind || announced.containsKey(pos)) break;
