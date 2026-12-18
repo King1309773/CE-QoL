@@ -17,6 +17,32 @@ final class MobOptions {
     boolean rare, champion, blight, notify = true, labels = true;
     boolean boxes = true, glow;
     int stars = 3, range = 64;
+    boolean avoidOverlap = true;
+    int glowRange = 256, glowLimit; // zero count keeps existing unlimited profiles
+
+    enum Style {
+        LIGHT(false, false, 32, 12), BALANCED(true, true, 32, 12), FULL(true, true, 256, 0);
+
+        final boolean labels, glow;
+        final int range, limit;
+        Style(boolean labels, boolean glow, int range, int limit) {
+            this.labels = labels;
+            this.glow = glow;
+            this.range = range;
+            this.limit = limit;
+        }
+        void apply(MobOptions o) {
+            o.boxes = o.avoidOverlap = true;
+            o.labels = labels;
+            o.glow = glow;
+            o.glowRange = range;
+            o.glowLimit = limit;
+        }
+        boolean matches(MobOptions o) {
+            return o.boxes && o.avoidOverlap && o.labels == labels && o.glow == glow
+                    && o.glowRange == range && o.glowLimit == limit;
+        }
+    }
     static final int MAX_STARS = 11;
     final EnumSet<Rare> selected = EnumSet.range(Rare.GOLD, Rare.SPECTRE);
     final Set<String> extra = new LinkedHashSet<>();
@@ -38,6 +64,9 @@ final class MobOptions {
         labels = c.get("mobs", "labels", true).getBoolean();
         boxes = c.get("mobs", "boxes", true).getBoolean();
         glow = c.get("mobs", "glow", false).getBoolean();
+        avoidOverlap = c.get("mobs", "avoidOverlap", true).getBoolean();
+        glowRange = c.getInt("glowRange", "mobs", 256, 1, 256, "");
+        glowLimit = c.getInt("glowLimit", "mobs", 0, 0, 256, "");
         stars = c.getInt("stars", "mobs", 3, 1, MAX_STARS, "");
         range = c.getInt("range", "mobs", 64, 1, 256, "");
         for (Rare entry : Rare.values()) {
@@ -55,6 +84,9 @@ final class MobOptions {
         c.get("mobs", "labels", true).set(labels);
         c.get("mobs", "boxes", true).set(boxes);
         c.get("mobs", "glow", false).set(glow);
+        c.get("mobs", "avoidOverlap", true).set(avoidOverlap);
+        c.get("mobs", "glowRange", 256).set(glowRange);
+        c.get("mobs", "glowLimit", 0).set(glowLimit);
         c.get("mobs", "stars", 3).set(stars);
         c.get("mobs", "range", 64).set(range);
         for (Rare entry : Rare.values()) c.get("mobs", entry.name(), false).set(selected.contains(entry));
@@ -65,6 +97,8 @@ final class MobOptions {
         rare = src.rare; champion = src.champion; blight = src.blight;
         notify = src.notify; labels = src.labels; stars = src.stars; range = src.range;
         boxes = src.boxes; glow = src.glow;
+        avoidOverlap = src.avoidOverlap;
+        glowRange = src.glowRange; glowLimit = src.glowLimit;
         selected.clear(); selected.addAll(src.selected);
         extra.clear(); extra.addAll(src.extra);
     }
@@ -73,6 +107,7 @@ final class MobOptions {
         return rare == o.rare && champion == o.champion && blight == o.blight && notify == o.notify
                 && labels == o.labels && stars == o.stars && range == o.range
                 && boxes == o.boxes && glow == o.glow
+                && avoidOverlap == o.avoidOverlap && glowRange == o.glowRange && glowLimit == o.glowLimit
                 && selected.equals(o.selected) && extra.equals(o.extra);
     }
 }

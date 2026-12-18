@@ -54,3 +54,22 @@ python -B verification/performance/summarize_smoothfont.py build/runtime-smoothf
     python verification/performance/summarize_scans.py build/scan-comparison/stdout.log
 
 在测试客户端创建平坦世界，先校验冠军星级、紫火、稀有生物和距离过滤。在客户端线程向已加载列表临时添加 512 个生物和 1024 个方块实体，结束后恢复原列表。测试代码仅进入单独的测试 JAR。对照从 v1.6.1 提取三个类，改名后与当前实现共用同一 JVM、世界、依赖和字体。先交替预热新旧两边，生物、刷怪笼各 8000 个扫描周期，界面各 200 次绘制，再开始记录。每轮交替先后顺序，共六轮。扫描每轮预热 250 次，记录 500 次，每次覆盖完整周期（生物 5 tick、刷怪笼 20 tick）。设置页每轮预热 50 次，记录 100 次绘制，包含 glFinish 等待。报告取各轮中位数及各轮 P95 的中位数。容器仅计当前实现的 10 tick 周期。计时后移除并重新加入一个刷怪笼，检查本轮和上轮记录。关闭后按每批 100 次调用折算三项检测合计的单 tick 开销。计时不包含游戏主循环的其他工作，不能换算为整包 FPS。
+
+## CE QoL 1.6.3 高亮、界面及世界切换测试
+
+[本次测试结果与结论](PROFILE_1.6.3.md) · [上版测试记录](PROFILE_1.6.2.md)
+
+在项目根目录用 PowerShell 7 运行。沿用 v涛.5 和已构建的 1.6.3。每个场景使用不同的新目录，按顺序执行，避免多个游戏同时绘制。脚本要求独立 Windows 桌面和静音设置，测试副本不复制玩家存档。排除 BluesClient、DebrisClient、Great Scrollable Tooltips，避免检测被接管。仅测试环境使用 1024×640 窗口、6 区块视距、关闭垂直同步和最高帧率档位（260，实测可超过该值）。
+
+    foreach ($mode in 'memory','control','soak','parts','frames') {
+        $run = "profile-162-163$mode-$(Get-Date -Format yyyyMMddHHmmss)"
+        & ./verification/drops/run-cleanroom.ps1 -PackRoot '../../../Rlcraft-CEAddons v涛.5' -Artifact dist/ceqol-1.6.3.jar -RunName $run -ProfileHighlights $mode -CleanProfile
+        python -B verification/performance/summarize_highlights.py "build/$run"
+    }
+
+- control 保留场景中的实体但关闭高亮与刷怪笼检测，作为内存对照。
+- memory 在一个 JVM 内连续进入同一本地集成服务器存档 4 次，每次主世界与下界往返 2 次。每次在固定位置停留 16 秒，退出后等 7 秒再测。在独立测试进程中显式请求两次 GC，报告前后 Java 堆用量、直接缓冲区用量、旧客户端世界弱引用存活数，并验证高亮和发现记录的实际大小。每个维度有 32 只猪、32 个箱子和 1 座刷怪笼。基础堆用量包含整个整合包。弱引用不能指出是谁持有对象。
+- soak 将同一存档的进出次数提高到 12 次，每次停留 30 秒。限制 40 FPS 并检查最近目标和发光名单。退出时两者均应清空。
+- parts 从 v1.6.2 标签提取旧版扫描和按钮实现，只编入独立测试 JAR。测试场景为 96 个真实生物，再将 416 个模拟生物临时加入客户端列表并打乱顺序。每组有真实紫火附着，检查所有目标、颜色、紫火数量及最近 12 项顺序。每种实现预热 5000 个完整扫描周期，再交错跑 6 轮，每次测量前预热 250 个周期，记录 500 个周期。界面测试包含上版按钮作为对照，另分别省略行标题与状态、整组按钮或二者，其他绘制保持不变。每次绘制包括 glFinish 等待，预热 200 帧后交错跑 6 轮，每次预热 60 帧、采集 120 帧。两类开销可能相互影响。额外的 paired 测试仅交替绘制两版完整页面，12 轮，每组预热 150 帧、采集 300 帧。
+- frames 在相同固定视角下隐藏小地图，切换九种显示组合（包括均衡、关闭避让和单独限制发光距离），目标是 96 只猪和 96 个单箱。检查 RenderLib 发光结果、方框与目标数。每组预热 4 秒、采集 8 秒，轮换正反顺序共 5 轮。新手饰品选择弹窗会使当前窗口重测。frames.csv 记录相邻渲染开始之间的间隔、渲染回调墙钟耗时及 OpenGL 时间戳差值。时间戳在后续帧异步读取，时间跨度包含 GPU 等待提交的空档，不能当作 GPU 忙碌时长。engine.csv 单独采样 Windows 对该 Java PID 最繁忙的 3D 引擎的利用率，仅统计完全落入采样窗口的秒。windows.csv 保留各轮明细。指标按各轮中位数汇总，慢帧为全部窗口合计。
+- 可选的 -CleanProfile 在成功退出后仅清理该次测试生成的游戏副本，保留日志、截图、报告和测试工具。失败时保留现场。诊断后如需清理已退出的测试副本，可单独运行 verification/performance/clear-profile-copy.ps1 -RunName <该次目录名>。

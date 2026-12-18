@@ -14,7 +14,9 @@ public final class ClientToolsScreen extends GuiScreen {
     private static final String[] KEYS = {"containers", "anvil", "sounds", "mobs", "actions"};
     private static final ToolSettings.Action[] ACTIONS = ToolSettings.Action.values();
     private static final MobOptions.Rare[] RARES = MobOptions.Rare.values();
-    private boolean roster;
+    private boolean roster, performance;
+    private String glowDistance, glowCount;
+    private static final MobOptions.Style[] STYLES = MobOptions.Style.values();
     private static final SoundPreset[] PRESETS = SoundPreset.values();
     private int group = -1;
     private final GuiScreen parent;
@@ -41,6 +43,7 @@ public final class ClientToolsScreen extends GuiScreen {
 
     public ClientToolsScreen highlightOption(int id) {
         searchButton=id;
+        performance = tab == 3 && id == 62;
         return this;
     }
 
@@ -83,6 +86,11 @@ public final class ClientToolsScreen extends GuiScreen {
 
     private void remember() {
         if (fields.isEmpty()) return;
+        if (performance) {
+            glowDistance = fields.get(0).getText();
+            glowCount = fields.get(1).getText();
+            return;
+        }
         pendingList = fields.get(0).getText();
         if (tab == 0) {
             distance = fields.get(1).getText();
@@ -99,12 +107,14 @@ public final class ClientToolsScreen extends GuiScreen {
             return;
         }
         if (group >= 0) { buildPresets(); return; }
+        if (performance) { buildPerformance(); return; }
         if (roster) { buildRoster(); return; }
         int third = (span - 8) / 3, half = (span - 4) / 2;
         int tabWidth = (span+4)/KEYS.length-4;
         if (focus==null) for (int i = 0; i < KEYS.length; ++i) button(10+i,x+i*(tabWidth+4),top+21,tabWidth,tr(KEYS[i])).selected(tab == i);
         if (tab < 3) button(2, x, footer, third, tr("import"));
-        int saveWidth=tab>=3?half:third;
+        if (tab == 3) button(62, x, footer, third, tr("mobs.performance"));
+        int saveWidth=tab==4?half:third;
         button(0, x+span-2*saveWidth-4, footer, saveWidth, I18n.format("ceqol.config.save")).primary();
         button(1, x+span-saveWidth, footer, saveWidth, I18n.format("gui.cancel"));
         if (tab == 4) {
@@ -188,10 +198,32 @@ public final class ClientToolsScreen extends GuiScreen {
         labels();
     }
 
+    private void buildPerformance() {
+        int third = (span - 8) / 3, half = (span - 4) / 2;
+        for (int i = 0; i < STYLES.length; i++)
+            button(64+i,x+i*(third+4),y(0),third,tr("mobs.style"+i));
+        button(60,x,y(1),half,tr("mobs.boxes"));
+        button(61,x+half+4,y(1),half,tr("mobs.glow"));
+        button(47,x,y(2),half,tr("mobs.labels"));
+        button(67,x+half+4,y(2),half,tr("mobs.avoidOverlap"));
+        field(glowDistance == null ? Integer.toString(draft.mobs.glowRange) : glowDistance,x+span-44,y(3),44,3);
+        field(glowCount == null ? Integer.toString(draft.mobs.glowLimit) : glowCount,x+span-44,y(4),44,3);
+        button(63,x,footer,half,tr("mobs.back"));
+        button(0,x+half+4,footer,half,I18n.format("ceqol.config.save")).primary();
+        labels();
+    }
+
     private void labels() {
-        if(group<0 && !roster) ConfigButton.highlight(buttonList,searchButton);
+        if(group<0 && !roster && !performance) ConfigButton.highlight(buttonList,searchButton);
         for (GuiButton b : buttonList) {
-            if (b.id >= 70 && b.id < 75) {
+            if (b.id >= 64 && b.id <= 66) {
+                MobOptions.Style style = STYLES[b.id-64];
+                ((ConfigButton)b).selected(style.matches(draft.mobs)
+                        && fields.get(0).getText().equals(Integer.toString(style.range))
+                        && fields.get(1).getText().equals(Integer.toString(style.limit)));
+            } else if (b.id == 67) {
+                ((ConfigButton)b).toggle(draft.mobs.avoidOverlap);
+            } else if (b.id >= 70 && b.id < 75) {
                 ((ConfigButton)b).toggle(draft.actions.contains(ACTIONS[b.id-70]));
             } else if (b.id == 60 || b.id == 61) {
                 ((ConfigButton)b).toggle(b.id == 60 ? draft.mobs.boxes : draft.mobs.glow);
@@ -221,7 +253,7 @@ public final class ClientToolsScreen extends GuiScreen {
     }
 
     private void resetFields() {
-        pendingList = distance = opacity = color = null;
+        glowDistance = glowCount = pendingList = distance = opacity = color = null;
         rebuild();
     }
 
@@ -238,7 +270,12 @@ public final class ClientToolsScreen extends GuiScreen {
                 draft.color = Integer.parseInt(color, 16);
             }
             if (tab == 3) {
-                if (roster) ToolSettings.parseIds(draft.mobs.extra,true,pendingList);
+                if (performance) {
+                    int range = Integer.parseInt(glowDistance), count = Integer.parseInt(glowCount);
+                    if (range < 1 || range > 256 || count < 0 || count > 256) throw new NumberFormatException();
+                    draft.mobs.glowRange = range;
+                    draft.mobs.glowLimit = count;
+                } else if (roster) ToolSettings.parseIds(draft.mobs.extra,true,pendingList);
                 else {
                     int range = Integer.parseInt(pendingList);
                     if (range < 1 || range > 256) throw new NumberFormatException();
@@ -252,7 +289,7 @@ public final class ClientToolsScreen extends GuiScreen {
             if (tab == 0 && draft.containers && draft.blocks.isEmpty()) throw new IllegalArgumentException();
             return true;
         } catch (NumberFormatException bad) {
-            message = tr(tab == 4 ? "badLimit" : tab == 3 ? "mobs.badRange" : "numbers");
+            message = tr(performance ? "mobs.badGlow" : tab == 4 ? "badLimit" : tab == 3 ? "mobs.badRange" : "numbers");
         } catch (IllegalArgumentException bad) {
             message = tr(tab == 3 ? "mobs.badId" : tab == 0 ? "badBlock" : "badSound");
         }
@@ -305,6 +342,14 @@ public final class ClientToolsScreen extends GuiScreen {
             case 46: draft.mobs.notify = !draft.mobs.notify; break;
             case 47: draft.mobs.labels = !draft.mobs.labels; break;
             case 60: draft.mobs.boxes = !draft.mobs.boxes; break;
+            case 62: case 63:
+                if (accept()) { performance = b.id == 62; resetFields(); }
+                return;
+            case 64: case 65: case 66:
+                STYLES[b.id-64].apply(draft.mobs);
+                resetFields();
+                return;
+            case 67: draft.mobs.avoidOverlap = !draft.mobs.avoidOverlap; break;
             case 61: draft.mobs.glow = !draft.mobs.glow; break;
             case 1: mc.displayGuiScreen(parent); return;
             case 0:
@@ -356,6 +401,7 @@ public final class ClientToolsScreen extends GuiScreen {
 
     private String status() {
         if (message != null) return message;
+        if (performance) return tr("mobs.glowHint",draft.mobs.range);
         if (roster) return tr("mobs.extra");
         if (tab == 3) {
             if (draft.mobs.rare && draft.mobs.selected.isEmpty() && draft.mobs.extra.isEmpty()) return tr("mobs.empty");
@@ -384,13 +430,17 @@ public final class ClientToolsScreen extends GuiScreen {
             drawTip(mx, my, status);
             return;
         }
-        drawCenteredString(fontRenderer, tr(roster ? "mobs.roster" : focus==null ? "title" : tab==4?"AUTO":KEYS[tab]), width/2,top+5,0xffffff);
-        if (focus!=null && !roster) {
+        drawCenteredString(fontRenderer, tr(performance ? "mobs.performance" : roster ? "mobs.roster" : focus==null ? "title" : tab==4?"AUTO":KEYS[tab]), width/2,top+5,0xffffff);
+        if (focus!=null && !roster && !performance) {
             String hint=tab==4 ? tr("roll.config") : tr(KEYS[tab]+".hint");
             drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,hint,span),width/2,top+25,0xcccccc);
         }
         if (tab < 3) line(tr(KEYS[tab]+".enable"),x,y(0),span-62,0xffffff);
-        if (roster) {
+        if (performance) {
+            line(tr("mobs.styleHint"),x,top+21,span,0xcccccc);
+            line(tr("mobs.glowRange"),x,y(3),span-50,0xdddddd);
+            line(tr("mobs.glowLimit"),x,y(4),span-50,0xdddddd);
+        } else if (roster) {
             line(tr(draft.mobs.rare ? "mobs.choose" : "mobs.disabled"),x,top+21,span,0xffdf90);
         } else if (tab == 4) {
             int half=(span-4)/2;
@@ -433,7 +483,7 @@ public final class ClientToolsScreen extends GuiScreen {
         if (my >= footer-19 && my < footer && !status.isEmpty()) return Collections.singletonList(status);
         for (GuiButton b : buttonList) if (b.isMouseOver()) return buttonTip(b.id);
         if (group >= 0) return my >= top && my < top+18 ? buttonTip(20) : Collections.emptyList();
-        if (roster) return Collections.emptyList();
+        if (roster || performance) return Collections.emptyList();
         if (tab < 3 && my >= y(0) && my < y(0)+18) return buttonTip(20);
         if (tab == 0 && my >= y(1) && my < y(1)+18) return buttonTip(21);
         if (tab == 0 && my >= y(3) && my < y(4)) return Collections.singletonList(tr("color"));
@@ -471,6 +521,9 @@ public final class ClientToolsScreen extends GuiScreen {
             case 46: title = tr("mobs.notify"); break;
             case 47: title = tr("mobs.labels"); break;
             case 60: title = tr("mobs.boxes"); break;
+            case 62: title = tr("mobs.performance"); break;
+            case 64: case 65: case 66: title = tr("mobs.style"+(id-64)); break;
+            case 67: title = tr("mobs.avoidOverlap"); break;
             case 61: title = tr("mobs.glow"); break;
             default: return Collections.emptyList();
         }
@@ -483,6 +536,10 @@ public final class ClientToolsScreen extends GuiScreen {
     }
 
     @Override protected void keyTyped(char c,int key) throws IOException {
+        if (key == Keyboard.KEY_ESCAPE && performance && !small) {
+            if (accept()) { performance = false; resetFields(); }
+            return;
+        }
         if (key == Keyboard.KEY_ESCAPE && roster && !small) {
             if (accept()) { roster = false; resetFields(); }
             return;

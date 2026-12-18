@@ -1,6 +1,9 @@
 package dev.rlcraftceaddons.ceqol.client.tools;
 
 import java.util.*;
+import java.nio.FloatBuffer;
+import net.minecraft.client.renderer.GLAllocation;
+import org.lwjgl.opengl.GL11;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
@@ -26,6 +29,11 @@ public final class MobHighlights {
     private World world;
     private MobOptions options;
     private int tick;
+    private static final int LABEL_LIMIT = 12;
+    private final NearestTargets<Mark> closest = new NearestTargets<>(m -> m.distance);
+    private final LabelLayout layout = new LabelLayout(LABEL_LIMIT);
+    private final FloatBuffer model = GLAllocation.createDirectFloatBuffer(16);
+    private final FloatBuffer projection = GLAllocation.createDirectFloatBuffer(16);
 
     private static final class Mark {
         final EntityLiving mob;
@@ -65,6 +73,7 @@ public final class MobHighlights {
             options = current;
             MobGlow.reset(options);
             marks.clear();
+            closest.clear();
             rareIds.clear();
             if(world!=null && options.rare) for(String id:options.ids())
                 rareIds.add(new ResourceLocation(id));
@@ -74,6 +83,7 @@ public final class MobHighlights {
         if (tick++ % 5 != 0) return;
         MobGlow.reset(options);
         marks.clear();
+        closest.clear();
         sightings.expire(tick);
         // The marker can appear after its owner, or anywhere in the loaded list.
         boolean checkBlight=options.blight && MobTraits.blights();
@@ -85,6 +95,8 @@ public final class MobHighlights {
             }
         }
 
+        int keep = Math.max(options.labels ? LABEL_LIMIT : 0, options.glow ? options.glowLimit : 0);
+        boolean distanceOnly = options.glow && options.glowLimit == 0 && options.glowRange < options.range;
         for (Entity e : world.loadedEntityList) {
             if (!(e instanceof EntityLiving) || !e.isEntityAlive()) continue;
             double sq = mc.player.getDistanceSq(e);
@@ -98,12 +110,16 @@ public final class MobHighlights {
             Mark mark = new Mark(mob, rare, tier, blight, Math.sqrt(sq));
             marks.add(mark);
             MobGlow.mark(mob);
+            closest.offer(mark, keep);
+            if (distanceOnly && mark.distance <= options.glowRange) MobGlow.allow(mob);
         }
         blights.clear();
-        // Only the nearest twelve labels and the nearest new arrival need localized text.
-        if (options.labels) {
-            marks.sort(Comparator.comparingDouble(m -> m.distance));
-            for(int i=0;i<Math.min(12,marks.size());i++) marks.get(i).label();
+        if (options.glow) {
+            for (int i = 0; i < Math.min(options.glowLimit, closest.size()); i++) {
+                Mark mark = closest.get(i);
+                if (mark.distance > options.glowRange) break;
+                MobGlow.allow(mark.mob);
+            }
         }
         if (options.notify) {
             Mark nearest=null;
@@ -136,9 +152,9 @@ public final class MobHighlights {
         Entity eye = mc.getRenderViewEntity();
         if (world != mc.world || eye == null || mc.gameSettings.hideGUI) return;
         float partial = event.getPartialTicks();
-        int count=options.boxes?marks.size():Math.min(12,marks.size());
+        int count=options.boxes?marks.size():Math.min(LABEL_LIMIT,closest.size());
         for (int i=0;i<count;i++) {
-            Mark mark=marks.get(i);
+            Mark mark=options.boxes ? marks.get(i) : closest.get(i);
             Entity e = mark.mob;
             if (!e.isEntityAlive() || world.getEntityByID(e.getEntityId()) != e) {
                 mark.box = null;
@@ -159,23 +175,32 @@ public final class MobHighlights {
         double x = eye.lastTickPosX + (eye.posX-eye.lastTickPosX)*partial;
         double y = eye.lastTickPosY + (eye.posY-eye.lastTickPosY)*partial;
         double z = eye.lastTickPosZ + (eye.posZ-eye.lastTickPosZ)*partial;
+        float pitch = mc.gameSettings.thirdPersonView == 2 ? -rm.playerViewX : rm.playerViewX;
+        if (options.avoidOverlap) {
+            GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, model);
+            GlStateManager.getFloat(GL11.GL_PROJECTION_MATRIX, projection);
+            layout.begin(model, projection, -rm.playerViewY, pitch);
+        }
         GlStateManager.disableDepth();
         GlStateManager.depthMask(false);
         try {
             // Bound text rendering in crowded areas. All matching mobs retain their boxes.
-            for (int i = 0; i < Math.min(marks.size(),12); i++) {
-                Mark mark = marks.get(i);
+            for (int i = 0; i < Math.min(closest.size(),LABEL_LIMIT); i++) {
+                Mark mark = closest.get(i);
                 AxisAlignedBB box = mark.box;
                 if (box == null) continue;
                 float scale = (float)Math.max(.025, eye.getDistance(mark.mob)*.003);
+                double dx = (box.minX+box.maxX)*.5-x, dy = box.maxY-y+.2, dz = (box.minZ+box.maxZ)*.5-z;
+                String text = mark.label();
+                if (mark.textWidth < 0) mark.textWidth = mc.fontRenderer.getStringWidth(text);
+                if (options.avoidOverlap && !layout.accept(dx, dy, dz, scale, mark.textWidth, mc.fontRenderer.FONT_HEIGHT))
+                    continue;
                 GlStateManager.pushMatrix();
                 try {
-                    GlStateManager.translate((box.minX+box.maxX)*.5-x, box.maxY-y+.2, (box.minZ+box.maxZ)*.5-z);
+                    GlStateManager.translate(dx,dy,dz);
                     GlStateManager.rotate(-rm.playerViewY,0,1,0);
-                    GlStateManager.rotate(mc.gameSettings.thirdPersonView == 2 ? -rm.playerViewX : rm.playerViewX,1,0,0);
+                    GlStateManager.rotate(pitch,1,0,0);
                     GlStateManager.scale(-scale,-scale,scale);
-                    String text=mark.label();
-                    if(mark.textWidth<0) mark.textWidth=mc.fontRenderer.getStringWidth(text);
                     mc.fontRenderer.drawStringWithShadow(text,-mark.textWidth/2f,-10,0xffffff);
                 } finally {
                     GlStateManager.popMatrix();

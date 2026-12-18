@@ -94,10 +94,13 @@ final class SettingsSearch {
         BLIGHT("ceqol.tools.mobs.blightToggle", TOOLS, 7, "紫火 blight"),
         TOOL_PAGE(TOOLS, "实用工具 tools"),
         FEATURE_PAGE(FEATURES, "功能开关 switches feature settings"),
-        COMPAT_PAGE(COMPATIBILITY, "兼容检查 接管 依赖 冲突 重复 compatibility diagnostics");
+        COMPAT_PAGE(COMPATIBILITY, "兼容检查 接管 依赖 冲突 重复 compatibility diagnostics"),
+        MOB_PERFORMANCE("ceqol.tools.mobs.performance", TOOLS, 7,
+                "高亮性能 预设 均衡 标签避让 重叠 发光距离 发光数量 glow range limit label overlap performance");
 
         int toolButton() {
             switch (this) {
+                case MOB_PERFORMANCE: return 62;
                 case RARE: return 40;
                 case CHAMPION: return 42;
                 case BLIGHT: return 45;

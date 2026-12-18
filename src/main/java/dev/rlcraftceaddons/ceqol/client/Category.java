@@ -35,7 +35,7 @@ enum Category {
                 case CEQoLConfigScreen.THIRST: INDEX.put(e, HUD); break;
                 case CEQoLConfigScreen.FISHING_SETTINGS: INDEX.put(e, FISH); break;
                 case CEQoLConfigScreen.TOOLS:
-                    if (e == MOB_HIGHLIGHT) INDEX.put(e, EXPLORE);
+                    if (e == MOB_HIGHLIGHT || e == MOB_PERFORMANCE) INDEX.put(e, EXPLORE);
                     else if (e.control >= 3 && e.control <= 6) INDEX.put(e, MEDIA);
                     break;
                 default: break;

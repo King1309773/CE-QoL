@@ -102,6 +102,7 @@ public final class DropsSmoke implements IModPlugin {
 
     private final List<String> failures = new ArrayList<>();
     private final FreeCamSmoke freeCam = Boolean.getBoolean("drops.checkFreeCam") ? new FreeCamSmoke() : null;
+    private final HighlightBench profile = System.getProperty("drops.profile")==null ? null : new HighlightBench();
     private final MobHighlightsSmoke mobs = Boolean.getBoolean("drops.checkMobHighlights") ? new MobHighlightsSmoke() : null;
     private final ActionsSmoke actions = Boolean.getBoolean("drops.actions") ? new ActionsSmoke() : null;
     private GuiScreen parent;
@@ -140,6 +141,11 @@ public final class DropsSmoke implements IModPlugin {
         if (actions!=null) {
             try { if(actions.tick(mc))finish(mc); }
             catch(Throwable ex) { ex.printStackTrace(); failures.add("actions "+ex); finish(mc); }
+            return;
+        }
+        if (profile != null) {
+            try { if (profile.tick(mc)) finish(mc); }
+            catch(Throwable ex) {ex.printStackTrace(); failures.add("profile "+ex); finish(mc);}
             return;
         }
         if (mobs != null) {

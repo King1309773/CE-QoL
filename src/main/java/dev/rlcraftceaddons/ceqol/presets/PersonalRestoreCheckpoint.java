@@ -85,7 +85,7 @@ final class PersonalRestoreCheckpoint {
     byte[] encode() throws IOException {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT);
-        root.addProperty("version", options == null ? 3 : 4);
+        root.addProperty("version", options == null ? 3 : 5);
         if (options != null) {
             root.add("options_before", options.before.encode());
             root.add("options_after", options.after.encode());
@@ -114,8 +114,8 @@ final class PersonalRestoreCheckpoint {
                 throw new IOException("Unsupported personal restore undo checkpoint");
             }
             int versionNumber = version.getAsBigDecimal().intValueExact();
-            int fields = (root.has("settings") ? 8 : 7) + (versionNumber == 4 ? 6 : versionNumber == 3 ? 4 : 0);
-            if (versionNumber < 1 || versionNumber > 4 || root.size() != fields) {
+            int fields = (root.has("settings") ? 8 : 7) + (versionNumber >= 4 ? 6 : versionNumber == 3 ? 4 : 0);
+            if (versionNumber < 1 || versionNumber > 5 || root.size() != fields) {
                 throw new IOException("Unsupported personal restore undo checkpoint");
             }
             PresetUndo settings = root.has("settings")
@@ -141,7 +141,7 @@ final class PersonalRestoreCheckpoint {
             return new PersonalRestoreCheckpoint(settings, beforeKeys, appliedKeys, beforeTargets, appliedTargets,
                     root.get("active_only").getAsBoolean(), beforePortable, appliedPortable,
                     versionNumber < 4 ? null : BackupOptions.recorded(root.getAsJsonObject("options_before"),
-                            root.getAsJsonObject("options_after")));
+                            root.getAsJsonObject("options_after"),versionNumber == 4));
         } catch (RuntimeException malformed) {
             throw new IOException("Malformed personal restore undo checkpoint", malformed);
         }

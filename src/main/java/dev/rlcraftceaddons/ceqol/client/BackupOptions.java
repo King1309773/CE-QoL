@@ -98,12 +98,28 @@ public final class BackupOptions {
     }
 
     public static BackupOptions decode(JsonObject document) throws IOException {
+        return decode(document, false);
+    }
+
+    // Validate the complete v4 schema but leave settings added later out of the restore plan.
+    public static BackupOptions decode(JsonObject document, boolean version4) throws IOException {
         try {
             Map<String,String> values=new LinkedHashMap<>();
             for(Map.Entry<String,JsonElement> entry:document.entrySet()) {
                 JsonPrimitive value=entry.getValue().getAsJsonPrimitive();
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
+            }
+            if (version4) {
+                Map<String,String> migrated = new LinkedHashMap<>(values);
+                Map<String,String> defaults = encodeTools(new ToolSettings());
+                for (String key : Arrays.asList("mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap")) {
+                    if (values.containsKey(key)) throw new IOException("Unexpected v4 option "+key);
+                    migrated.put(key,defaults.get(key));
+                }
+                BackupOptions check = new BackupOptions(migrated);
+                check.features(); check.tools(); check.pins();
+                return new BackupOptions(values);
             }
             BackupOptions result=new BackupOptions(values);
             result.features(); result.tools(); result.pins();
@@ -172,8 +188,8 @@ public final class BackupOptions {
         return new Plan(before,new BackupOptions(values));
     }
 
-    public static Plan recorded(JsonObject before,JsonObject after) throws IOException {
-        return new Plan(decode(before),decode(after));
+    public static Plan recorded(JsonObject before,JsonObject after,boolean version4) throws IOException {
+        return new Plan(decode(before,version4),decode(after,version4));
     }
 
     public static Plan undo(File dir,Plan saved) throws IOException {

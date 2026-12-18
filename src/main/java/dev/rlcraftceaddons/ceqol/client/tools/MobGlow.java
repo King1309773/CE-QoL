@@ -10,21 +10,26 @@ import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 /** Only the client thread reads the current set. Never set entity flags or change scoreboard teams. */
 public final class MobGlow {
     private static final Set<Entity> targets = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Set<Entity> allowed = Collections.newSetFromMap(new IdentityHashMap<>());
     private static MobOptions current;
 
     static void reset(MobOptions options) {
         targets.clear();
+        allowed.clear();
         current = options;
     }
 
     static void mark(Entity mob) { targets.add(mob); }
+
+    static void allow(Entity mob) { allowed.add(mob); }
 
     public static boolean visible(Entity mob) {
         boolean original = mob.isGlowing();
         if (!targets.contains(mob) || current != ToolSettings.live.mobs || !mob.isEntityAlive()) return original;
         Minecraft mc = Minecraft.getMinecraft();
         if (mob.world != mc.world) return original;
-        if (current.glow && !mc.gameSettings.hideGUI) return true;
+        if (current.glow && !mc.gameSettings.hideGUI &&
+                ((current.glowLimit == 0 && current.glowRange >= current.range) || allowed.contains(mob))) return true;
         return original && !Debris.onlyClientGlow(mob);
     }
 

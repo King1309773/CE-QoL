@@ -1100,6 +1100,20 @@ public final class TooltipSmoke {
         requireSearchTarget(tools,"ClientToolsScreen",13);
         for(int id:new int[]{40,42,45,44}) click(tools,id);
         capture("mob-highlights");
+        if(I18n.hasKey("ceqol.tools.mobs.performance")) {
+          click(tools,62);
+          for (int id:new int[]{64,66,65}) click(tools,id);
+          capture("highlight-performance");
+          List<?> inputs=(List<?>)HudChecks.field(tools,"fields");
+          GuiTextField radius=(GuiTextField)inputs.get(0), amount=(GuiTextField)inputs.get(1);
+          if(!"32".equals(radius.getText())||!"12".equals(amount.getText()))throw new AssertionError("balanced limits");
+          radius.setText("0");click(tools,0);
+          if(mc.currentScreen!=tools)throw new AssertionError("saved zero radius");
+          radius.setText("24");amount.setText("257");click(tools,63);
+          if(!((Boolean)HudChecks.field(tools,"performance")))throw new AssertionError("accepted excessive count");
+          amount.setText("7");click(tools,67);click(tools,63);
+          click(tools,61);
+        }
         checkSource(tools,42,"champion-source","Champions");
         checkSource(tools,45,null,"Scaling Health");
         checkSource(tools,61,"glow-source","CE QoL");
@@ -1126,6 +1140,9 @@ public final class TooltipSmoke {
         saved=readCfg("ceqol-tools.cfg");
         if(I18n.hasKey("ceqol.tools.mobs.glow") && (!saved.contains("glow=true") || !saved.contains("boxes=false")))
           throw new AssertionError("Independent outline options not saved");
+        if(I18n.hasKey("ceqol.tools.mobs.performance") &&
+                (!saved.contains("glowRange=24")||!saved.contains("glowLimit=7")||!saved.contains("avoidOverlap=false")))
+          throw new AssertionError("Missing glow settings");
         for(String k:new String[]{"rare=true","champion=true","blight=true","stars=4","SERPENT=true","minecraft:witch","range=55","THUNDER"})
           if(!saved.contains(k))throw new AssertionError("Missing "+k);
         click(home,18);

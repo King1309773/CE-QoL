@@ -1,5 +1,12 @@
 # CE QoL 验证记录
 
+## 1.6.3 高亮性能与设置按钮
+
+- 2026-12-18，离线 test build、JER 合并、JAR 完整性检查通过。成品 dist/ceqol-1.6.3.jar 共 1,410,437 字节，SHA-256 为 E5AA77A4F34121C61244BD70F6D8533D69B67C32F5839F46CF5AEF5E81C36BF8。正式 v涛.5 仍保留 1.6.2。
+- 137 个测试类，700 项全部通过。覆盖等距离目标顺序、屏幕投影、标签重叠、显示预设不改检测条件、搜索、v4 个人备份与旧撤销文件、v5 完整性。校验 1549 个中文键，未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。
+- 中英文静音 GUI 测试均通过 MOB_SETTINGS_PASS 和 SMOKE_COMPLETE。实测预设切换、错误输入拦截、手动微调、保存及取消。日志和截图在 build/runtime-config-1450-163a-zh 和 build/runtime-config-1450-163a-en。
+- [高亮、按钮和内存实测](verification/performance/PROFILE_1.6.3.md)记录了 102,795 帧、扫描与绘制对照、进出 12 次本地世界的结果及局限。
+
 ## 1.6.2 个人备份、兼容检查和设置搜索
 
 - 2026-12-17，`dist/ceqol-1.6.2.jar` 的 SHA-256 为 `6AC6FD3995E9AFC3F45D6A38A0102E7B8426FA58C8A4526A76B91BC2E9E1A61C`。离线 test build、JER 合并和压缩包完整性检查通过。136 个测试类共 696 项通过，无跳过。对照 v涛.5 校验了 1534 个中文键，未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。

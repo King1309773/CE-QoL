@@ -507,6 +507,44 @@ public final class PersonalBackupServiceTest {
     private JsonObject options(Path file) throws IOException {
         return PresetJson.decodeObject(Files.readAllBytes(file),6,2097152);
     }
+    @Test public void legacyHighlightRestorePreservesNewOptions() throws Exception {
+        Path file = service.exportCurrent();
+        JsonObject backup = options(file);
+        assertEquals(5, backup.get("version").getAsInt());
+        JsonObject fields = backup.getAsJsonObject("options");
+        fields.addProperty("mobs.glowRange","25");
+        fields.addProperty("mobs.glowLimit","7");
+        fields.addProperty("mobs.avoidOverlap","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(MOBS)));
+        assertEquals(3,service.previewUndo().changes.changeCount());
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        for (String key : Arrays.asList("mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap")) fields.remove(key);
+        Files.write(file,PresetJson.encode(backup));
+        try { service.read(file); fail("accepted incomplete v5"); } catch (IOException expected) {}
+        backup.addProperty("version",4);
+        fields.addProperty("mobs.stars","6");
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.ApplyPreview plan = service.preview(service.read(file),EnumSet.of(MOBS));
+        assertEquals(1,plan.changeCount());
+        service.apply(plan);
+        // Simulate upgrading with a v4 undo file still on disk.
+        Path checkpoint = config.resolve("ceqol/personal-backup-undo/last.json");
+        JsonObject oldUndo = options(checkpoint);
+        oldUndo.addProperty("version",4);
+        for (String section : Arrays.asList("options_before","options_after"))
+            for (String key : Arrays.asList("mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap"))
+                oldUndo.getAsJsonObject(section).remove(key);
+        Files.write(checkpoint,PresetJson.encode(oldUndo));
+        service = newService();
+        service.undo(service.previewUndo());
+        JsonObject live = options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("3",live.get("mobs.stars").getAsString());
+        assertEquals("25",live.get("mobs.glowRange").getAsString());
+        assertEquals("7",live.get("mobs.glowLimit").getAsString());
+        assertEquals("false",live.get("mobs.avoidOverlap").getAsString());
+    }
+
     @Test public void optionsRoundTripWithSelectiveUndoAndPins() throws Exception {
         Path file=service.exportCurrent();
         JsonObject backup=options(file);

@@ -5,7 +5,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraftforge.fml.client.config.GuiUtils;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import org.lwjgl.opengl.GL11;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -16,6 +19,10 @@ public class ConfigButton extends GuiButton {
     public static final int HIGHLIGHT_INK = 0xFFFFA0;
     private boolean primary, selected, readout;
     private Boolean toggle;
+    private FontRenderer measuredFont;
+    private String measuredText, fitted;
+    private int measuredSpace, measuredHeight, fittedWidth;
+    private boolean unicode, bidi;
 
     public ConfigButton(int id, int x, int y, int width, int height, String label) {
         super(id, x, y, width, height, label);
@@ -77,8 +84,25 @@ public class ConfigButton extends GuiButton {
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
         GlStateManager.blendFunc(770, 771);
-        GuiUtils.drawContinuousTexturedBox(BUTTON_TEXTURES, x, y, 0, 46 + state * 20,
-                width, height, 200, 20, 2, 3, 2, 2, depth);
+        // Keep Forge's tiled vanilla corners, edges and centre, but submit them together.
+        Minecraft.getMinecraft().getTextureManager().bindTexture(BUTTON_TEXTURES);
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+        for (int dy = 0, h; dy < height; dy += h) {
+            h = dy == 0 ? 2 : dy == height - 3 ? 3 : Math.min(15, height - 3 - dy);
+            int v = 46 + state * 20 + (dy == 0 ? 0 : dy == height - 3 ? 17 : 2);
+            for (int dx = 0, w; dx < width; dx += w) {
+                w = dx == 0 || dx == width - 2 ? 2 : Math.min(196, width - 2 - dx);
+                int u = dx == 0 ? 0 : dx == width - 2 ? 198 : 2;
+                int a = x + dx, b = y + dy;
+                buffer.pos(a,b+h,depth).tex(u/256d,(v+h)/256d).endVertex();
+                buffer.pos(a+w,b+h,depth).tex((u+w)/256d,(v+h)/256d).endVertex();
+                buffer.pos(a+w,b,depth).tex((u+w)/256d,v/256d).endVertex();
+                buffer.pos(a,b,depth).tex(u/256d,v/256d).endVertex();
+            }
+        }
+        tess.draw();
     }
 
     protected void drawContents(Minecraft mc, int labelColor) {
@@ -86,8 +110,19 @@ public class ConfigButton extends GuiButton {
         boolean showToggle = toggle != null && width >= 40 && height >= 12;
         int textWidth = width - (showToggle ? 18 : 0);
         if (height >= font.FONT_HEIGHT + 2) {
-            String label = fit(font, displayString, textWidth - 8);
-            font.drawStringWithShadow(label, x + (textWidth - font.getStringWidth(label)) / 2,
+            if (measuredFont != font || measuredSpace != textWidth || measuredHeight != font.FONT_HEIGHT
+                    || unicode != font.getUnicodeFlag() || bidi != font.getBidiFlag()
+                    || !displayString.equals(measuredText)) {
+                measuredFont = font;
+                measuredSpace = textWidth;
+                measuredHeight = font.FONT_HEIGHT;
+                unicode = font.getUnicodeFlag();
+                bidi = font.getBidiFlag();
+                measuredText = displayString;
+                fitted = fit(font, displayString, textWidth - 8);
+                fittedWidth = font.getStringWidth(fitted);
+            }
+            font.drawStringWithShadow(fitted, x + (textWidth - fittedWidth) / 2,
                 y + (height - font.FONT_HEIGHT) / 2, labelColor);
         }
         if (showToggle) {

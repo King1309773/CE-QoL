@@ -21,6 +21,8 @@ param(
     [switch]$CheckBackupOnboarding,
     [switch]$CheckFreeCam,
     [switch]$CheckMobHighlights,
+    [ValidateSet('memory','control','frames','parts','soak')][string]$ProfileHighlights,
+    [switch]$CleanProfile,
     [switch]$ScanBench,
     [switch]$CompareScans,
     [switch]$CheckActions,
@@ -35,11 +37,21 @@ param(
     [switch]$PrepareOnly
 )
 $ErrorActionPreference='Stop'
+if ($CleanProfile -and (!$ProfileHighlights -or $PrepareOnly)) { throw 'Cleanup is for completed highlight profiles only' }
+if ($ProfileHighlights) {
+    $WithoutHelpers=$true
+    if ($PSBoundParameters.Keys | Where-Object { $_ -match '^(Check|ScanBench|CompareScans)' }) {
+        throw 'Run one profile at a time without other scenarios'
+    }
+}
 if ($CompareScans) { $ScanBench=$true }
 if ($ScanBench) { $CheckMobHighlights=$true; $WithoutHelpers=$true }
 if ($CheckSharedSettingsUndo -or $CheckBackupOnboarding) { $CheckSharedSettings=$true }
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $fixture=Join-Path $repo "build/$RunName"
+if ($ProfileHighlights -and ($RunName -notmatch '^profile-162-[a-zA-Z0-9-]+$' -or (Test-Path -LiteralPath $fixture))) {
+    throw 'Use a fresh profile-162-... fixture'
+}
 $game=Join-Path $fixture 'game'
 $captures=Join-Path $fixture 'captures'
 $classes=Join-Path $fixture 'classes'
@@ -99,6 +111,14 @@ $ct=Join-Path $game 'mods/CraftTweaker2-1.12-4.1.20.703.jar'
 $legacyLwjgl=Join-Path $MinecraftRoot 'libraries/org/lwjgl/lwjgl/lwjgl/2.9.4-nightly-20150209/lwjgl-2.9.4-nightly-20150209.jar'
 $cp=(@($forge,$hei,$ct,$mod,$legacyLwjgl)+$libraries) -join ';'
 $devJar=Join-Path $fixture 'harness-dev.jar'
+if ($ProfileHighlights -eq 'parts') {
+    & python -B (Join-Path $repo 'verification/performance/highlight_variants.py') $fixture
+    if($LASTEXITCODE){throw 'Cannot prepare isolated comparison sources'}
+    $variants=@('ProfileCategoryScreen.java','PreviousMobs.java','SortedMobs.java','PreviousMenu.java','PreviousButton.java') | ForEach-Object { Join-Path $fixture $_ }
+    $devCp=(Join-Path $repo 'build/classes/java/main')+';'+$cp
+    & (Join-Path $Java8Home 'bin/javac.exe') -encoding UTF-8 -cp $devCp -d $classes @variants
+    if($LASTEXITCODE){throw 'Cannot compile isolated comparison sources'}
+}
 if ($CompareScans) {
     # Recompile the unmodified hot paths of the previous release under separate class names.
     $legacy=@()
@@ -116,7 +136,7 @@ if ($CompareScans) {
 }
 & (Join-Path $Java8Home 'bin/javac.exe') -encoding UTF-8 -cp $cp -d $classes `
     (Join-Path $PSScriptRoot 'DropsSmoke.java') (Join-Path $PSScriptRoot 'SharedSettingsSmoke.java') `
-    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ScanBench.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java') (Join-Path $PSScriptRoot 'HelpersSmoke.java')
+    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ScanBench.java') (Join-Path $repo 'verification/performance/HighlightBench.java') (Join-Path $repo 'verification/performance/HighlightFrames.java') (Join-Path $repo 'verification/performance/HighlightParts.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java') (Join-Path $PSScriptRoot 'HelpersSmoke.java')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & (Join-Path $Java8Home 'bin/jar.exe') cf $devJar -C $classes .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -179,8 +199,18 @@ if ($ScanBench) {
     $launch=@('-Ddrops.scanBench=true',"-Ddrops.compareScans=$CompareScans") + $launch
     @('features {',' B:warnWither=true',' B:warnGorgon=true',' B:warnElder=true','}') | Set-Content -LiteralPath "$game/config/ceqol-features.cfg" -Encoding ascii
 }
+if ($ProfileHighlights) {
+    $launch=@("-Ddrops.profile=$ProfileHighlights") + $launch
+    $warnings=($ProfileHighlights -ne 'control').ToString().ToLowerInvariant()
+    @('features {'," B:warnWither=$warnings"," B:warnGorgon=$warnings"," B:warnElder=$warnings",'}') | Set-Content -LiteralPath "$game/config/ceqol-features.cfg" -Encoding ascii
+    $opts=Join-Path $game 'options.txt'
+    $lines=[IO.File]::ReadAllLines($opts) | Where-Object {$_ -notmatch '^(renderDistance|enableVsync|maxFps|pauseOnLostFocus|fullscreen|soundCategory_master):'}
+    [IO.File]::WriteAllLines($opts, [string[]]($lines+@('renderDistance:6',$(if($ProfileHighlights -eq 'soak'){'maxFps:40'}else{'maxFps:260'}),'enableVsync:false','pauseOnLostFocus:false','fullscreen:false','soundCategory_master:0.0')),[Text.UTF8Encoding]::new($false))
+}
 if ($CheckMobHighlights) {
     $launch = @('-Ddrops.checkMobHighlights=true') + $launch
+}
+if ($CheckMobHighlights -or $ProfileHighlights -eq 'frames') {
     # At the 1024x640 fixture resolution this profile's minimap covers the test mobs.
     $mapProfile=Join-Path $game 'config/xaero/minimap/profiles/default.cfg'
     if (Test-Path -LiteralPath $mapProfile) {
@@ -205,7 +235,7 @@ if ($PrepareOnly) {
 }
 $stdout=Join-Path $fixture 'stdout.log'
 function Invoke-DropsSmoke([string]$required) {
-    & python -B (Join-Path $repo 'verification/windows/run-isolated.py') (Join-Path $Java25Home 'bin/java.exe') $fixture
+    & python -B (Join-Path $repo 'verification/windows/run-isolated.py') --timeout $(if ($ProfileHighlights -eq "soak") { 3500 } elseif ($ProfileHighlights) { 1500 } else { 480 }) (Join-Path $Java25Home 'bin/java.exe') $fixture
     if ($LASTEXITCODE -ne 0) { throw "The isolated drops check exited with status $LASTEXITCODE." }
     $result=Select-String -LiteralPath $stdout -Pattern 'DROPS_SMOKE_' | ForEach-Object { $_.Line }
     $result
@@ -244,6 +274,24 @@ if ($CheckClientTools) {
 }
 if ($CheckActions) {
     Invoke-DropsSmoke 'DROPS_SMOKE_ACTIONS_PASS'
+    exit 0
+}
+if ($ProfileHighlights) {
+    $monitor=$null
+    if ($ProfileHighlights -eq 'frames') {
+        $scriptPath=Join-Path $repo 'verification/performance/sample-engine.ps1'
+        $monitor=Start-Job -ScriptBlock { param($tool,$folder) & $tool -Fixture $folder } -ArgumentList $scriptPath,$fixture
+    }
+    try { Invoke-DropsSmoke 'DROPS_SMOKE_PROFILE_PASS' }
+    finally {
+        if ($monitor) {
+            Wait-Job -Job $monitor -Timeout 4 | Out-Null
+            if ($monitor.State -eq 'Running') { Stop-Job -Job $monitor }
+            Receive-Job -Job $monitor -ErrorAction Continue
+            Remove-Job -Job $monitor
+        }
+    }
+    if ($CleanProfile) { & (Join-Path $repo 'verification/performance/clear-profile-copy.ps1') -RunName $RunName }
     exit 0
 }
 if ($CheckMobHighlights) {
