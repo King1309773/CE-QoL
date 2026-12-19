@@ -30,6 +30,10 @@ public class HighlightBudgetTest {
         projection.put(0,1).put(5,1).put(11,-1);
         LabelLayout layout = new LabelLayout(12);
         layout.begin(model,projection,0,0);
+        assertFalse(layout.onScreen(0,0,1));
+        assertFalse(layout.onScreen(4,0,-1));
+        assertFalse(layout.onScreen(0,-2,-1));
+        assertTrue(layout.onScreen(0,0,-1));
         assertFalse(layout.accept(0,0,1,.01f,40,9));
         assertFalse(layout.accept(2,0,-1,.01f,40,9));
         assertTrue(layout.accept(0,0,-1,.01f,40,9));
@@ -42,6 +46,50 @@ public class HighlightBudgetTest {
         layout.begin(model,projection,0,0);
         assertFalse(layout.accept(0,0,-1,.01f,40,9));
         assertTrue(layout.accept(3,0,-1,.01f,40,9));
+    }
+
+    @Test public void overlappingTypesRespectIndividualMasksAndKeepAllArrivalTags() {
+        MobOptions o=new MobOptions();
+        MobOptions.Display rare=o.display.get(MobOptions.Layer.RARE);
+        MobOptions.Display champion=o.display.get(MobOptions.Layer.CHAMPION);
+        MobOptions.Display blight=o.display.get(MobOptions.Layer.BLIGHT);
+        rare.color=123;
+        champion.color=456;
+        blight.color=789;
+        MobHighlights.Mark m=new MobHighlights.Mark(null,true,4,true,2,o,0);
+        assertEquals(789,m.color);
+        blight.box=blight.glow=blight.label=false;
+        champion.glow=champion.label=false;
+        rare.glow=false;
+        m=new MobHighlights.Mark(null,true,4,true,2,o,0);
+        assertEquals(456,m.color);
+        assertFalse(m.showGlow);
+        assertTrue(m.tagRare && !m.tagBlight && m.tagStars==0);
+        assertTrue(m.rare && m.blight && m.stars==4);
+        champion.box=false;
+        rare.label=false;
+        m=new MobHighlights.Mark(null,true,4,true,2,o,0);
+        assertEquals(123,m.color);
+        assertFalse(m.showLabel);
+        rare.box=false;
+        assertEquals(-1,new MobHighlights.Mark(null,true,4,true,2,o,0).color);
+    }
+
+    @Test public void labelPriorityOnlyConsidersEnabledTagsThenDistanceThenScanOrder() {
+        for(MobOptions.Priority order:MobOptions.Priority.values()) {
+            MobOptions o=new MobOptions();
+            o.priority=order;
+            PriorityQueue<MobHighlights.Mark> q=new PriorityQueue<>();
+            q.add(new MobHighlights.Mark(null,false,2,false,2,o,0));
+            q.add(new MobHighlights.Mark(null,true,0,false,7,o,1));
+            q.add(new MobHighlights.Mark(null,false,5,false,9,o,2));
+            q.add(new MobHighlights.Mark(null,false,5,false,9,o,3));
+            assertEquals(order.ordinal(),q.remove().order);
+        }
+        MobOptions o=new MobOptions();
+        o.priority=MobOptions.Priority.STARS;
+        o.display.get(MobOptions.Layer.CHAMPION).label=false;
+        assertEquals(0,new MobHighlights.Mark(null,true,5,true,8,o,0).priority);
     }
 
     @Test public void stylesKeepDetectionAndNotificationSettings() {

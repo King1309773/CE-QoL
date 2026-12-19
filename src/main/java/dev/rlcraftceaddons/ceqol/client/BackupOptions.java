@@ -98,11 +98,11 @@ public final class BackupOptions {
     }
 
     public static BackupOptions decode(JsonObject document) throws IOException {
-        return decode(document, false);
+        return decode(document, 6);
     }
 
-    // Validate the complete v4 schema but leave settings added later out of the restore plan.
-    public static BackupOptions decode(JsonObject document, boolean version4) throws IOException {
+    // Validate each legacy schema but leave settings added later out of the restore plan.
+    public static BackupOptions decode(JsonObject document, int version) throws IOException {
         try {
             Map<String,String> values=new LinkedHashMap<>();
             for(Map.Entry<String,JsonElement> entry:document.entrySet()) {
@@ -110,11 +110,16 @@ public final class BackupOptions {
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
             }
-            if (version4) {
+            if (version < 6) {
                 Map<String,String> migrated = new LinkedHashMap<>(values);
                 Map<String,String> defaults = encodeTools(new ToolSettings());
-                for (String key : Arrays.asList("mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap")) {
-                    if (values.containsKey(key)) throw new IOException("Unexpected v4 option "+key);
+                List<String> added = new ArrayList<>();
+                if (version == 4) Collections.addAll(added,"mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap");
+                added.add("mobs.labelPriority");
+                for (String prefix : Arrays.asList("mobs.rare","mobs.champion","mobs.blight"))
+                    for (String suffix : Arrays.asList("Box","Label","Glow","Color")) added.add(prefix+suffix);
+                for (String key : added) {
+                    if (values.containsKey(key)) throw new IOException("Unexpected legacy option "+key);
                     migrated.put(key,defaults.get(key));
                 }
                 BackupOptions check = new BackupOptions(migrated);
@@ -188,8 +193,8 @@ public final class BackupOptions {
         return new Plan(before,new BackupOptions(values));
     }
 
-    public static Plan recorded(JsonObject before,JsonObject after,boolean version4) throws IOException {
-        return new Plan(decode(before,version4),decode(after,version4));
+    public static Plan recorded(JsonObject before,JsonObject after,int version) throws IOException {
+        return new Plan(decode(before,version),decode(after,version));
     }
 
     public static Plan undo(File dir,Plan saved) throws IOException {

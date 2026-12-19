@@ -49,6 +49,18 @@ public final class ClientTools {
 
         boolean active() { return !Boolean.FALSE.equals(probe()); }
 
+        // Read the installed client's actual display name only when building a report.
+        String setting() {
+            Boolean value=probe();
+            if (Boolean.FALSE.equals(value)) return "";
+            if (value==null) return I18n.format("ceqol.nav.unreadable",field);
+            try {
+                Object label=option.getClass().getMethod("getName").invoke(option);
+                if (label instanceof String && !((String)label).trim().isEmpty()) return (String)label;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { }
+            return field;
+        }
+
         Boolean probe() {
             if (!Loader.isModLoaded(mod)) return false;
             try {

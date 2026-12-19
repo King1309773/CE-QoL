@@ -28,8 +28,7 @@ public final class MobGlow {
         if (!targets.contains(mob) || current != ToolSettings.live.mobs || !mob.isEntityAlive()) return original;
         Minecraft mc = Minecraft.getMinecraft();
         if (mob.world != mc.world) return original;
-        if (current.glow && !mc.gameSettings.hideGUI &&
-                ((current.glowLimit == 0 && current.glowRange >= current.range) || allowed.contains(mob))) return true;
+        if (current.glow && !mc.gameSettings.hideGUI && allowed.contains(mob)) return true;
         return original && !Debris.onlyClientGlow(mob);
     }
 

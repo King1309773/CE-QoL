@@ -1,5 +1,12 @@
 # CE QoL 验证记录
 
+## 1.6.4 分类显示、兼容检查与刷怪笼标记
+
+- 2026-12-19，离线 test build、JER 合并、压缩包校验通过。dist/ceqol-1.6.4.jar 共 1,426,885 字节，SHA-256 为 A22E1CEAAB4A9AFCFDC18E15561C98C7C0F668217FE0AD2209B685C607CD2781。正式 v涛.5 保留 1.6.3。
+- 137 个测试类共 703 项全部通过，无跳过。覆盖分类设置、标签优先级、屏幕投影、搜索、个人备份 v6 和旧版恢复与撤销。对照整合包校验 1593 个中文键，未包含实例缺少的 Minecraft-Mod-Language-Modpack.zip 和 VMTranslationPack-1.12.2.zip。
+- 中英文静音隔离客户端 build/tools-ui-164c 和 build/tools-ui-164d 均通过 MOB_DISPLAY_PASS 和 SMOKE_COMPLETE。
+- [整包联动与内存对照](verification/performance/PROFILE_1.6.4.md)记录了 1.6.4 的分类显示、112 个目标、兼容报告、Xaero 标记和退出清理。长测使用 1.6.3 关闭高亮，对照此前开启组，采集 72 个样本。
+
 ## 1.6.3 高亮性能与设置按钮
 
 - 2026-12-18，离线 test build、JER 合并、JAR 完整性检查通过。成品 dist/ceqol-1.6.3.jar 共 1,410,437 字节，SHA-256 为 E5AA77A4F34121C61244BD70F6D8533D69B67C32F5839F46CF5AEF5E81C36BF8。正式 v涛.5 仍保留 1.6.2。

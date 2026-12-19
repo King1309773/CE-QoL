@@ -29,6 +29,13 @@ final class LabelLayout {
         upZ = cosY * Math.sin(p);
     }
 
+    // Reject off-camera anchors before building localized strings or reserving a slot.
+    boolean onScreen(double x, double y, double z) {
+        double w=dot(3,x,y,z);
+        return w>0 && Math.abs(dot(0,x,y,z))<=w && Math.abs(dot(1,x,y,z))<=w
+                && Math.abs(dot(2,x,y,z))<=w;
+    }
+
     boolean accept(double x, double y, double z, float scale, int width, int height) {
         double left = 1, right = -1, bottom = 1, top = -1;
         // Include one pixel for the shadow and a small gap around each name.

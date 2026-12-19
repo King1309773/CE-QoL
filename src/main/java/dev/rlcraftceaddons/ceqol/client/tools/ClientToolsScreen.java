@@ -208,8 +208,9 @@ public final class ClientToolsScreen extends GuiScreen {
         button(67,x+half+4,y(2),half,tr("mobs.avoidOverlap"));
         field(glowDistance == null ? Integer.toString(draft.mobs.glowRange) : glowDistance,x+span-44,y(3),44,3);
         field(glowCount == null ? Integer.toString(draft.mobs.glowLimit) : glowCount,x+span-44,y(4),44,3);
-        button(63,x,footer,half,tr("mobs.back"));
-        button(0,x+half+4,footer,half,I18n.format("ceqol.config.save")).primary();
+        button(68,x,footer,third,tr("mobs.byType"));
+        button(63,x+third+4,footer,third,I18n.format("gui.back"));
+        button(0,x+span-third,footer,third,I18n.format("ceqol.config.save")).primary();
         labels();
     }
 
@@ -342,6 +343,9 @@ public final class ClientToolsScreen extends GuiScreen {
             case 46: draft.mobs.notify = !draft.mobs.notify; break;
             case 47: draft.mobs.labels = !draft.mobs.labels; break;
             case 60: draft.mobs.boxes = !draft.mobs.boxes; break;
+            case 68:
+                if (accept()) mc.displayGuiScreen(new MobDisplayScreen(this,draft.mobs));
+                return;
             case 62: case 63:
                 if (accept()) { performance = b.id == 62; resetFields(); }
                 return;
@@ -407,7 +411,7 @@ public final class ClientToolsScreen extends GuiScreen {
             if (draft.mobs.rare && draft.mobs.selected.isEmpty() && draft.mobs.extra.isEmpty()) return tr("mobs.empty");
             if (draft.mobs.champion && !MobTraits.champions()) return tr("mobs.missing","Champions");
             if (draft.mobs.blight && !MobTraits.blights()) return tr("mobs.missing","Scaling Health");
-            if (draft.mobs.active() && draft.mobs.boxes) return tr("mobs.legend");
+            if (draft.mobs.active() && draft.mobs.boxes) return tr("mobs.byTypeHint");
         }
         if (group >= 0) return draft.mute ? tr("chosen",draft.presets.size()) : tr("paused");
         if (tab == 0 && ClientTools.BLUE.active()) return tr("owner", "BluesClient");
@@ -521,6 +525,7 @@ public final class ClientToolsScreen extends GuiScreen {
             case 46: title = tr("mobs.notify"); break;
             case 47: title = tr("mobs.labels"); break;
             case 60: title = tr("mobs.boxes"); break;
+            case 68: title = tr("mobs.byType"); break;
             case 62: title = tr("mobs.performance"); break;
             case 64: case 65: case 66: title = tr("mobs.style"+(id-64)); break;
             case 67: title = tr("mobs.avoidOverlap"); break;

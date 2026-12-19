@@ -36,7 +36,7 @@ public final class PersonalBackupService {
     private static final String UNDO_DIRECTORY = "personal-backup-undo";
     private static final Object RESTORE_LOCK = new Object();
     private static final String FORMAT = "ceqol-personal-backup";
-    private static final int VERSION = 5;
+    private static final int VERSION = 6;
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss", Locale.ROOT);
     private final java.io.File directory;
@@ -363,7 +363,7 @@ public final class PersonalBackupService {
             PersonalPortableGroups portable = versionNumber < 3 ? null : PersonalPortableGroups.decode(
                     root.getAsJsonObject("profiles"), root.getAsJsonObject("favorites"));
             return new Snapshot(name, settings, profile, PersonalTargetLibrary.decode(savedTargets), null, portable,
-                    versionNumber >= 4 ? BackupOptions.decode(root.getAsJsonObject("options"),versionNumber == 4) : null);
+                    versionNumber >= 4 ? BackupOptions.decode(root.getAsJsonObject("options"),versionNumber) : null);
         } catch (RuntimeException malformed) {
             throw new IOException("Invalid personal backup", malformed);
         }

@@ -18,7 +18,7 @@ def previous(name):
 emit("PreviousMobs",previous("tools/MobHighlights"))
 (dest/"PreviousButton.java").write_text(previous("ConfigButton").replace("ConfigButton","PreviousButton"),encoding="utf8")
 # Compare selection cost alone against a full sort with the same lazy text and rendering code.
-full=replace(mob,"            closest.offer(mark, keep);","")
+full=mob
 full=replace(full,"        blights.clear();","""        blights.clear();
         marks.sort(Comparator.comparingDouble(m -> m.distance));""")
 emit("SortedMobs",full)

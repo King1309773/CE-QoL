@@ -26,10 +26,26 @@ final class CompatibilityReport {
     static String note(Entry e,String owner) {
         if(delegated(e))return nav("delegateNote",owner);
         switch(e) {
+            case FULLSCREEN_IME: return nav("imeNote",owner);
             case QUICK_POINT: return nav("waypointNote",owner);
             case WARN_WITHER: case WARN_GORGON: case WARN_ELDER: return nav("spawnerNote",owner);
             case SETTINGS_COMMENTS: return nav("commentNote",owner);
             default: return nav("owner",owner);
+        }
+    }
+
+    private static String details(Entry e,String owner,boolean enabled) {
+        String options=ToolSwitch.settingNames(e.name());
+        String text=enabled ? note(e,owner) : nav("otherOnly",owner);
+        if (!options.isEmpty()) text+=" "+nav("settingNames",options);
+        if (!enabled) return text;
+        if (delegated(e) && e!=Entry.HEI_PINYIN) return text+" "+nav("howReclaim");
+        switch (e) {
+            case BLIGHT: case RARE: case CHAMPION: return text+" "+nav("glowPolicy");
+            case AUTO_ROLL: case BAUBLE_REROLL: return text+" "+nav("oneReroll");
+            case MUTE_SOUNDS: return text+" "+nav("bothMute");
+            case ENCHANT_OFFERS: return text+" "+nav("onePreview");
+            default: return text;
         }
     }
 
@@ -56,8 +72,8 @@ final class CompatibilityReport {
             if(!missing.isEmpty()) info+="  ·  "+I18n.format("ceqol.features.state.missing_detail",missing);
             else if(enabled && state!=State.ENABLED && state!=State.RESTART_PENDING)
                 info+="  ·  "+I18n.format("ceqol.features.state."+state.key);
-            if(!owner.isEmpty()) info+="  ·  "+(enabled?note(e,owner):nav("owner",owner));
-            if(pending || enabled && (!owner.isEmpty() || state!=State.ENABLED))
+            if(!owner.isEmpty()) info+="  ·  "+details(e,owner,enabled);
+            if(pending || enabled && (state!=State.ENABLED || !owner.isEmpty() && e!=Entry.FULLSCREEN_IME))
                 issues.add(new Line(info,missing.isEmpty()?0xFFD073:0xFF9999));
             else if(!owner.isEmpty())others.add(new Line(info,0x9FCCE9));
             else if(enabled)on.add(new Line(info,0xA5E7AF));

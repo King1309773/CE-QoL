@@ -403,7 +403,8 @@ final class PersonalBackupScreen extends GuiScreen {
     private static String optionValue(String key,String value) {
         if(value.isEmpty())return tr("emptyValue");
         if("true".equals(value)||"false".equals(value))return I18n.format("options."+("true".equals(value)?"on":"off"));
-        if("containers.color".equals(key))return String.format(java.util.Locale.ROOT,"#%06X",Integer.parseInt(value));
+        if("containers.color".equals(key) || key.startsWith("mobs.") && key.endsWith("Color"))return String.format(java.util.Locale.ROOT,"#%06X",Integer.parseInt(value));
+        if(key.equals("mobs.labelPriority"))return I18n.format("ceqol.tools.mobs.order."+value);
         if(key.equals("menu.favorites")||key.equals("sounds.presets")) {
             List<String> names=new ArrayList<>();
             for(String id:value.split(","))names.add(I18n.format(key.equals("menu.favorites")?

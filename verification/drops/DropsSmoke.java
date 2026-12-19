@@ -144,7 +144,14 @@ public final class DropsSmoke implements IModPlugin {
             return;
         }
         if (profile != null) {
-            try { if (profile.tick(mc)) finish(mc); }
+            try {
+                if ("focus".equals(System.getProperty("drops.profile")) && profile.phase==0 &&
+                        profile.ticks>=11 && mc.currentScreen!=null) {
+                    checkClientTools();
+                    checkTypeScreen(mc);
+                }
+                if (profile.tick(mc)) finish(mc);
+            }
             catch(Throwable ex) {ex.printStackTrace(); failures.add("profile "+ex); finish(mc);}
             return;
         }
@@ -1667,6 +1674,39 @@ public final class DropsSmoke implements IModPlugin {
                 "png", image), "Could not save " + image);
     }
 
+    private void checkTypeScreen(Minecraft mc) throws Exception {
+        GuiScreen root=mc.currentScreen;
+        GuiScreen tools=new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(root,7);
+        mc.displayGuiScreen(tools);
+        click(tools,button(tools,62));
+        click(tools,button(tools,65));
+        click(tools,button(tools,68));
+        GuiScreen screen=mc.currentScreen;
+        require(screen.getClass().getSimpleName().equals("MobDisplayScreen"),"missing type panel");
+        click(screen,button(screen,11));
+        click(screen,button(screen,22));
+        click(screen,button(screen,23));
+        net.minecraft.client.gui.GuiTextField rgb=(net.minecraft.client.gui.GuiTextField)HighlightBench.get(screen,"color");
+        rgb.setText("zz0000");
+        click(screen,button(screen,0));
+        require(mc.currentScreen==screen,"invalid color accepted");
+        click(screen,button(screen,33));
+        shortcutShot(mc,"type-settings",0,0);
+        click(screen,button(screen,0));
+        require(mc.currentScreen==tools,"missing parent");
+        click(tools,button(tools,68));
+        screen=mc.currentScreen;
+        click(screen,button(screen,11));
+        click(screen,button(screen,24));
+        click(screen,button(screen,1));
+        click(tools,button(tools,0));
+        require(mc.currentScreen==root,"unable to save");
+        String cfg=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("config/ceqol-tools.cfg")),"UTF-8");
+        for(String s:new String[]{"championColor="+0xff5555,"championGlow=false","labelPriority=RARE","POINT=true"})
+            require(cfg.contains(s),"missing "+s);
+        System.out.println("PROFILE_TYPES_PASS");
+    }
+
     private void checkClientTools() throws Exception {
         Class<?> tools = Class.forName("dev.rlcraftceaddons.ceqol.client.tools.ClientTools");
         Class<?> settings = Class.forName("dev.rlcraftceaddons.ceqol.client.tools.ToolSettings");
@@ -1707,6 +1747,8 @@ public final class DropsSmoke implements IModPlugin {
             int blue=0,debris=0;
             for(Object line:report){
                 String text=(String)toolField(line.getClass(),line,"text");
+                if("focus".equals(System.getProperty("drops.profile")) && (text.contains("BluesClient")||text.contains("DebrisClient")))
+                    System.out.println("COMPAT_DETAIL "+text);
                 if(text.contains("BluesClient"))blue++;
                 if(text.contains("DebrisClient"))debris++;
             }

@@ -66,8 +66,8 @@ public final class HighlightFrames {
         int marks=count(b.mobs,"marks"),boxes=count(b.chests,"boxes");
         int actual=0,drawn=0,expected=0;
         List<?> prefix=(List<?>)get(get(b.mobs,"closest"),"items");
-        int labels = mode==7 ? 12 : mode>=5 ? (Integer)get(get(b.mobs,"layout"),"used")/4 : 0;
-        if(mode>=5 && mode!=7)require(labels>=1 && labels<12,"unexpected number of labels "+labels);
+        int labels = mode>=5 ? (Integer)get(b.mobs,"drawnLabels") : 0;
+        if(mode>=5 && mode!=7)require(labels>=1 && labels<=12,"unexpected number of labels "+labels);
         Class<?> renderLib=Class.forName("meldexun.renderlib.renderer.entity.EntityRenderer");
         Object renderer=renderLib.getConstructor().newInstance();
         Method outline=renderLib.getDeclaredMethod("shouldRenderOutlines",Entity.class);

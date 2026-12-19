@@ -60,9 +60,10 @@ public enum ToolSwitch {
     }
     // Additional matches are informational only: never change or suppress a third-party setting.
     private static final Map<String,ClientTools.Owner> PROBES=new java.util.HashMap<>();
-    public static String similar(String id) {
+    private static String[] matchingFields(String id) {
         String[] names;
         switch(id) {
+            case "FULLSCREEN_IME": names=new String[]{"IMBlocker"}; break;
             case "ENCHANT_OFFERS": names=new String[]{"EnchantPreview"}; break;
             case "AUTO_ROLL": case "BAUBLE_REROLL": names=new String[]{"AutoReforging"}; break;
             case "BAUBLE_REFILL": names=new String[]{"RefillBaublesIgnoreNBT"}; break;
@@ -71,15 +72,40 @@ public enum ToolSwitch {
             case "HIDE_BLINDNESS": names=new String[]{"DisableBlindness"}; break;
             case "SHOW_INVISIBLE_MOBS": names=new String[]{"DisableInvisibility"}; break;
             case "MUTE_SOUNDS": names=new String[]{"MuteAegis","MuteAnvil"}; break;
-            case "BLIGHT": names=new String[]{"BlightMobGlowing"}; break;
+            case "BLIGHT": names=new String[]{"BlightMobGlowing","AllEntitiesGlowing"}; break;
             case "SETTINGS_PINYIN": names=new String[]{"PinYinSearch"}; break;
-            case "RARE": names=new String[]{"LibrarianGlowing","GoldenWyrmGlowing","DragonGlowing","SeaSerpentGlowing",
+            case "CHAMPION": names=new String[]{"AllEntitiesGlowing"}; break;
+            case "RARE": names=new String[]{"AllEntitiesGlowing","LibrarianGlowing","GoldenWyrmGlowing","DragonGlowing","SeaSerpentGlowing",
                     "PixieGlowingFF","PixieGlowingIAF","StoneLingGlowing","SpectreGlowing","MimicGlowing"}; break;
-            default: return "";
+            default: return new String[0];
         }
-        for(String name:names) if(Boolean.TRUE.equals(PROBES.computeIfAbsent(name,SearchSupport::owner).probe()))
+        return names;
+    }
+
+    public static String similar(String id) {
+        for(String name:matchingFields(id)) if(Boolean.TRUE.equals(PROBES.computeIfAbsent(name,SearchSupport::owner).probe()))
             return "DebrisClient";
         return "";
+    }
+
+    public static String settingNames(String id) {
+        switch (id) {
+            case "CONTAINER_GLOW": return ClientTools.BLUE.setting();
+            case "ANVIL_LEVEL": return ClientTools.DEBRIS.setting();
+            case "QUICK_POINT": return QuickActions.POINT_OWNER.setting();
+            case "EXTRA_TOOLTIPS": return ExtraTooltips.DEBRIS.setting();
+            case "SETTINGS_COMMENTS": return SearchSupport.COMMENT.setting();
+            case "SCROLL_TOOLTIPS": return LongTooltips.settingNames();
+            case "WARN_WITHER": case "WARN_GORGON": case "WARN_ELDER":
+                return SpawnerAlerts.blueSetting(id.substring(5));
+            default:
+                java.util.StringJoiner result=new java.util.StringJoiner(" / ");
+                for (String name:matchingFields(id)) {
+                    ClientTools.Owner option=PROBES.computeIfAbsent(name,SearchSupport::owner);
+                    if (Boolean.TRUE.equals(option.probe())) result.add(option.setting());
+                }
+                return result.toString();
+        }
     }
 
     public static String owner(String id) {

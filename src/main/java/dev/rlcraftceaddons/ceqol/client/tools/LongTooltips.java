@@ -38,6 +38,12 @@ public final class LongTooltips {
         }
     }
 
+    static String settingNames() {
+        String blue=BLUE.setting();
+        if (!Other.active()) return blue;
+        return blue.isEmpty() ? "" : "BluesClient / "+blue;
+    }
+
     static String otherOwner() {
         return Other.active() ? "Great Scrollable Tooltips" : BLUE.active() ? "BluesClient" : "";
     }

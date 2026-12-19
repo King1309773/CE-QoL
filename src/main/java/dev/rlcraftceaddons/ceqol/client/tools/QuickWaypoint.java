@@ -54,6 +54,16 @@ final class QuickWaypoint {
             if (name==null || name.trim().isEmpty()) name=QuickActions.tr("here");
             name=TextFormatting.getTextWithoutFormattingCodes(name).replaceAll("[:\\r\\n]"," ").trim();
             if(name.isEmpty()) name=QuickActions.tr("here");
+            add(mc,dim,pos,name);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
+            LogManager.getLogger("CE QoL").warn("Unable to locate waypoint",ex);
+            QuickActions.tell("mapError");
+        }
+    }
+
+    static void add(Minecraft mc,int dim,BlockPos pos,String name) {
+        if (mc.player==null || mc.world==null || dim!=mc.player.dimension) return;
+        try {
             String result=save(dim,pos,name);
             QuickActions.tell(result,name,pos.getX(),pos.getY(),pos.getZ());
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {

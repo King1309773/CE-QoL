@@ -72,6 +72,8 @@ public class SettingsSearchTest {
         assertEquals(45,first("紫火").entry.toolButton());
         assertEquals(MOB_PERFORMANCE,first("标签避让").entry);
         assertEquals(62,first("发光数量").entry.toolButton());
+        assertEquals(MOB_PERFORMANCE,first("分类显示").entry);
+        assertEquals(MOB_PERFORMANCE,first("标签优先级").entry);
         assertEquals(74,first("Waystones").entry.toolButton());
         assertEquals(QUICK_POINT,first("@Waystones").entry);
         assertEquals(2,SettingsSearch.find(index,"@Xaero").size());

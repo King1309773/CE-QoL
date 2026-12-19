@@ -60,6 +60,7 @@ public final class HighlightParts {
         System.out.println("PROFILE_PARTS_PASS");
     }
     static void cases(HighlightBench b,Minecraft mc,String name)throws Exception{
+        set(b.options,"glowLimit",12);set(b.options,"glowRange",256);
         Object[] variants={b.mobs,Class.forName(ScanBench.CLIENT+"tools.PreviousMobs").newInstance(),
             Class.forName(ScanBench.CLIENT+"tools.SortedMobs").newInstance()};
         Runnable[] tasks=new Runnable[3];
@@ -79,6 +80,7 @@ public final class HighlightParts {
                 require(hits.put(id,(Integer)get(mark,"color"))==null,"duplicate");
                 if((boolean)get(mark,"blight"))count++;
             }
+            // Label ordering is now camera dependent. Check the separate nearest-glow path.
             if(v==0)for(Object mark:(List<?>)get(get(b.mobs,"closest"),"items"))
                 nearest.add(((Entity)get(mark,"mob")).getEntityId());
             if(v==0){first=nearest;targets=hits;purple=count;}

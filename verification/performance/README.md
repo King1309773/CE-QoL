@@ -73,3 +73,20 @@ python -B verification/performance/summarize_smoothfont.py build/runtime-smoothf
 - parts 从 v1.6.2 标签提取旧版扫描和按钮实现，只编入独立测试 JAR。测试场景为 96 个真实生物，再将 416 个模拟生物临时加入客户端列表并打乱顺序。每组有真实紫火附着，检查所有目标、颜色、紫火数量及最近 12 项顺序。每种实现预热 5000 个完整扫描周期，再交错跑 6 轮，每次测量前预热 250 个周期，记录 500 个周期。界面测试包含上版按钮作为对照，另分别省略行标题与状态、整组按钮或二者，其他绘制保持不变。每次绘制包括 glFinish 等待，预热 200 帧后交错跑 6 轮，每次预热 60 帧、采集 120 帧。两类开销可能相互影响。额外的 paired 测试仅交替绘制两版完整页面，12 轮，每组预热 150 帧、采集 300 帧。
 - frames 在相同固定视角下隐藏小地图，切换九种显示组合（包括均衡、关闭避让和单独限制发光距离），目标是 96 只猪和 96 个单箱。检查 RenderLib 发光结果、方框与目标数。每组预热 4 秒、采集 8 秒，轮换正反顺序共 5 轮。新手饰品选择弹窗会使当前窗口重测。frames.csv 记录相邻渲染开始之间的间隔、渲染回调墙钟耗时及 OpenGL 时间戳差值。时间戳在后续帧异步读取，时间跨度包含 GPU 等待提交的空档，不能当作 GPU 忙碌时长。engine.csv 单独采样 Windows 对该 Java PID 最繁忙的 3D 引擎的利用率，仅统计完全落入采样窗口的秒。windows.csv 保留各轮明细。指标按各轮中位数汇总，慢帧为全部窗口合计。
 - 可选的 -CleanProfile 在成功退出后仅清理该次测试生成的游戏副本，保留日志、截图、报告和测试工具。失败时保留现场。诊断后如需清理已退出的测试副本，可单独运行 verification/performance/clear-profile-copy.ps1 -RunName <该次目录名>。
+
+## 1.6.4 分类显示与内存对照
+
+以下命令在项目根目录按顺序运行。每次重测要换一个未使用过的目录名。长测使用上一版发行包，方便与 1.6.3 的开启组对照。两组都排除 BluesClient、DebrisClient 和 Great Scrollable Tooltips。focus 保留三个模组。
+
+```powershell
+$pack = '../../../Rlcraft-CEAddons v涛.5'
+& ./verification/drops/run-cleanroom.ps1 -PackRoot $pack -Artifact dist/ceqol-1.6.3.jar -RunName profile-162-164control-a -ProfileHighlights soak-control -CleanProfile
+& ./verification/drops/run-cleanroom.ps1 -PackRoot $pack -Artifact dist/ceqol-1.6.4.jar -RunName profile-162-164focus-a -ProfileHighlights focus -CleanProfile
+python -B verification/performance/summarize_highlights.py build/profile-162-164control-a build/profile-162-164focus-a
+& ./verification/hud/run-tools.ps1 -Artifact dist/ceqol-1.6.4.jar -Label 164c -Language zh_cn
+& ./verification/hud/run-tools.ps1 -Artifact dist/ceqol-1.6.4.jar -Label 164d -Language en_us
+```
+
+- soak-control 关闭生物与容器高亮和三类刷怪笼提醒。每次退出后记录仍存活的弱引用序号。第 1、6、12 次退出后额外取类直方图，growth.csv 统计各类的实例数和浅大小。不会自动导出堆。
+- focus 先测试兼容检查和分类设置，再测试镜头背后的目标、重叠标签补位、同类刷怪笼标记、Xaero 路径点去重、退出后的记录清空。使用真实的聊天命中测试，再调用标记处理函数，无需操作系统鼠标。
+- run-tools.ps1 仅用于在轻量 Forge 测试环境检查界面，整包联动以 focus 为准。

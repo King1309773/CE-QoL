@@ -14,6 +14,30 @@ final class MobOptions {
         Rare(String... ids) { this.ids = Arrays.asList(ids); }
     }
 
+    enum Layer {
+        RARE("rare",0x55ffff), CHAMPION("champion",0xffc23a), BLIGHT("blight",0xd36aff);
+        final String key;
+        final int defaultColor;
+        Layer(String key,int color) { this.key=key; defaultColor=color; }
+    }
+    enum Priority { DISTANCE, RARE, STARS }
+    Priority priority = Priority.DISTANCE;
+    static final class Display {
+        int color;
+        boolean box = true, label = true, glow = true;
+        Display(int color) { this.color=color; }
+        void copyFrom(Display other) {
+            color=other.color; box=other.box; label=other.label; glow=other.glow;
+        }
+        boolean same(Display other) {
+            return color==other.color && box==other.box && label==other.label && glow==other.glow;
+        }
+    }
+    final EnumMap<Layer,Display> display = new EnumMap<>(Layer.class);
+    MobOptions() {
+        for (Layer layer : Layer.values()) display.put(layer,new Display(layer.defaultColor));
+    }
+
     boolean rare, champion, blight, notify = true, labels = true;
     boolean boxes = true, glow;
     int stars = 3, range = 64;
@@ -57,6 +81,15 @@ final class MobOptions {
     }
 
     void read(Configuration c) {
+        try { priority = Priority.valueOf(c.get("mobs","labelPriority","DISTANCE").getString()); }
+        catch (IllegalArgumentException ex) { priority=Priority.DISTANCE; }
+        for (Layer layer : Layer.values()) {
+            Display d = display.get(layer);
+            d.color=c.getInt(layer.key+"Color","mobs",layer.defaultColor,0,0xffffff,"");
+            d.box=c.get("mobs",layer.key+"Box",true).getBoolean();
+            d.label=c.get("mobs",layer.key+"Label",true).getBoolean();
+            d.glow=c.get("mobs",layer.key+"Glow",true).getBoolean();
+        }
         rare = c.get("mobs", "rare", false).getBoolean();
         champion = c.get("mobs", "champion", false).getBoolean();
         blight = c.get("mobs", "blight", false).getBoolean();
@@ -77,6 +110,14 @@ final class MobOptions {
     }
 
     void write(Configuration c) {
+        c.get("mobs","labelPriority","DISTANCE").set(priority.name());
+        for (Layer layer : Layer.values()) {
+            Display d = display.get(layer);
+            c.get("mobs",layer.key+"Color",layer.defaultColor).set(d.color);
+            c.get("mobs",layer.key+"Box",true).set(d.box);
+            c.get("mobs",layer.key+"Label",true).set(d.label);
+            c.get("mobs",layer.key+"Glow",true).set(d.glow);
+        }
         c.get("mobs", "rare", false).set(rare);
         c.get("mobs", "champion", false).set(champion);
         c.get("mobs", "blight", false).set(blight);
@@ -94,6 +135,8 @@ final class MobOptions {
     }
 
     void copyFrom(MobOptions src) {
+        priority=src.priority;
+        for (Layer layer : Layer.values()) display.get(layer).copyFrom(src.display.get(layer));
         rare = src.rare; champion = src.champion; blight = src.blight;
         notify = src.notify; labels = src.labels; stars = src.stars; range = src.range;
         boxes = src.boxes; glow = src.glow;
@@ -104,6 +147,8 @@ final class MobOptions {
     }
 
     boolean same(MobOptions o) {
+        if (priority!=o.priority) return false;
+        for (Layer layer : Layer.values()) if (!display.get(layer).same(o.display.get(layer))) return false;
         return rare == o.rare && champion == o.champion && blight == o.blight && notify == o.notify
                 && labels == o.labels && stars == o.stars && range == o.range
                 && boxes == o.boxes && glow == o.glow

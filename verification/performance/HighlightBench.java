@@ -25,8 +25,10 @@ public final class HighlightBench {
         Object v=get(o,key);return v instanceof Map?((Map<?,?>)v).size():((Collection<?>)v).size();
     }
     static void require(boolean ok,String why){if(!ok)throw new AssertionError(why);}
-    static final boolean CONTROL="control".equals(System.getProperty("drops.profile"));
-    static final boolean SOAK="soak".equals(System.getProperty("drops.profile"));
+    static final String PROFILE=System.getProperty("drops.profile");
+    static final boolean FOCUS="focus".equals(PROFILE);
+    static final boolean CONTROL="control".equals(PROFILE) || "soak-control".equals(PROFILE);
+    static final boolean SOAK="soak".equals(PROFILE) || "soak-control".equals(PROFILE);
     static final boolean MEMORY=SOAK||CONTROL||"memory".equals(System.getProperty("drops.profile"));
     final String folder="ceqol-profile-"+System.currentTimeMillis();
     final long origin=System.nanoTime();
@@ -59,14 +61,20 @@ public final class HighlightBench {
             BlockPos pos=new BlockPos(46+r*2,146,25+col*2);
             w.setBlockState(pos,Blocks.CHEST.getDefaultState(),3);
         }
-        if(MEMORY) {
-            BlockPos pos=new BlockPos(42,146,26);
+        if(MEMORY || FOCUS) for(int i=0;i<(FOCUS?2:1);i++){
+            BlockPos pos=new BlockPos(42+2*i,146,26);
             w.setBlockState(pos,Blocks.MOB_SPAWNER.getDefaultState(),3);
             ((net.minecraft.tileentity.TileEntityMobSpawner)w.getTileEntity(pos)).getSpawnerBaseLogic()
                 .setEntityId(new net.minecraft.util.ResourceLocation("minecraft:wither"));
             w.notifyBlockUpdate(pos,w.getBlockState(pos),w.getBlockState(pos),3);
         }
         if(w.getEntities(net.minecraft.entity.passive.EntityPig.class,e->e.posY>=145).isEmpty()){
+            if(FOCUS)for(int i=0;i<16;i++){
+                EntityPig behind=new EntityPig(w);
+                behind.setNoAI(true);behind.setSilent(true);behind.enablePersistence();
+                behind.setLocationAndAngles(28,146,33.0+i,90,0);
+                require(w.spawnEntity(behind),"cannot spawn behind");
+            }
             for(int r=0;r<rows;r++)for(int col=0;col<16;col++){
                 EntityPig pig=new EntityPig(w);
                 pig.setNoAI(true);pig.setSilent(true);pig.enablePersistence();pig.setEntityInvulnerable(true);
@@ -112,13 +120,25 @@ public final class HighlightBench {
         if(SOAK){
             prefix=count(get(mobs,"closest"),"items");
             allowed=count(Class.forName("dev.rlcraftceaddons.ceqol.client.tools.MobGlow"),"allowed");
-            require(prefix==(menu?0:12) && allowed==(menu?0:12),"bad sorted or glow prefix "+prefix+" "+allowed);
+            require(prefix==(menu||CONTROL?0:12) && allowed==(menu||CONTROL?0:12),"bad sorted or glow prefix "+prefix+" "+allowed);
         }
         int stale=0;
         for(Object handler:new Object[]{mobs,chests,spawners})
             if(get(handler,"world")!=((CONTROL && handler!=chests)?null:mc.world))stale++;
         System.out.println(String.format(Locale.ROOT,"PROFILE_MEM sec=%d session=%d swap=%d dim=%s before=%d heap=%d direct=%d gc=%d old=%d alive=%d marks=%d boxes=%d glow=%d seen=%d spawners=%d stale=%d prefix=%d allowed=%d",
             (System.nanoTime()-origin)/1000000000,session,swap,menu?"menu":dimension,before,heap,direct,gcCount()-gc,old.size(),live,marks,boxes,glow,seen,sp,stale,prefix,allowed));
+        if (menu && SOAK) {
+            StringJoiner retained=new StringJoiner(",");
+            for(int i=0;i<old.size();i++) if(old.get(i).get()!=null) retained.add(Integer.toString(i+1));
+            System.out.println("PROFILE_RETAINED session="+session+" worldIndices="+retained);
+            if(session==1 || session==6 || session==12) {
+                javax.management.MBeanServer server=ManagementFactory.getPlatformMBeanServer();
+                String histogram=(String)server.invoke(new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand"),
+                        "gcClassHistogram",new Object[]{new String[0]},new String[]{"[Ljava.lang.String;"});
+                java.nio.file.Files.write(java.nio.file.Paths.get("../histogram-"+session+".txt"),
+                        histogram.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
         require(stale==0,"handler world mismatch");
         if(menu||CONTROL)require(marks+boxes+glow+seen+sp+count(spawners,"previous")+count(spawners,"announced")+count(chests,"opened")==0,"retained highlight data");
         else require(marks>=32 && boxes>=32 && glow>=32,"not enough targets");
@@ -143,6 +163,16 @@ public final class HighlightBench {
         if(phase==4){
             if(now()-since<7000)return false;
             require(mc.world==null,"world still active");
+            if(FOCUS){
+                Class<?> glow=Class.forName("dev.rlcraftceaddons.ceqol.client.tools.MobGlow");
+                require(get(mobs,"world")==null && get(spawners,"world")==null,"old world");
+                require(count(mobs,"marks")+count(mobs,"candidates")+count(get(mobs,"closest"),"items")
+                        +count(glow,"allowed")+count(glow,"targets")==0,"retained label or glow");
+                for(String key:new String[]{"pins","previous","visible","announced","boxes"})
+                    require(count(spawners,key)==0,"retained spawner "+key);
+                System.out.println("PROFILE_FOCUS_PASS cleared=true");
+                return done();
+            }
             measure(mc,true);
             if(session==(SOAK?12:4))return done();
             launch(mc);return false;
@@ -170,6 +200,7 @@ public final class HighlightBench {
         mc.player.rotationPitch=mc.player.prevRotationPitch=3;
         if(phase==2){phase(3);return false;}
         if(now()-since<(SOAK?30000:MEMORY?16000:7000))return false;
+        if(FOCUS) return checkFocus(mc);
         if(!MEMORY){frames=new HighlightFrames(this,mc);phase(5);return false;}
         measure(mc,false);
         old.add(new WeakReference<>(mc.world));
@@ -180,5 +211,69 @@ public final class HighlightBench {
         }
         return false;
     }
+    int stage;
+    boolean checkFocus(Minecraft mc)throws Exception{
+        int labels=(Integer)get(mobs,"drawnLabels");
+        int targets=count(mobs,"marks"),pins=count(spawners,"pins");
+        Class<?> glow=Class.forName("dev.rlcraftceaddons.ceqol.client.tools.MobGlow");
+        Map<?,?> styles=(Map<?,?>)get(options,"display");
+        Object rare=styles.values().iterator().next();
+        System.out.println("PROFILE_FOCUS stage="+stage+" labels="+labels+" targets="+targets+" pins="+pins+
+                " allowed="+count(glow,"allowed"));
+        require(targets==112 && count(spawners,"visible")==2,"unexpected targets");
+        if(stage==0){
+            require(labels>5 && labels<=12,"missing on-screen replacements");
+            for(Object mark:(List<?>)get(get(mobs,"closest"),"items"))
+                require(((net.minecraft.entity.Entity)get(mark,"mob")).posX<34,"nearest glowing mob not behind");
+            require(count(glow,"allowed")==12 && pins>0,"missing marks");
+            javax.imageio.ImageIO.write(net.minecraft.util.ScreenShotHelper.createScreenshot(mc.displayWidth,mc.displayHeight,mc.getFramebuffer()),
+                    "png",new java.io.File("../captures","focus.png"));
+            testPin(mc);
+            set(rare,"glow",false);set(rare,"box",false);set(rare,"label",false);
+        }else if(stage==1){
+            require(labels==0 && count(glow,"allowed")==0,"disabled type still visible");
+            for(Object mark:(List<?>)get(mobs,"marks"))require(get(mark,"box")==null,"disabled box");
+            set(rare,"box",true);set(rare,"label",true);set(rare,"color",0xff5555);
+            set(options,"avoidOverlap",false);
+        }else{
+            require(labels==12 && count(glow,"allowed")==0,"independent type settings");
+            for(Object mark:(List<?>)get(mobs,"marks"))require((Integer)get(mark,"color")==0xff5555,"wrong color");
+            mc.world.sendQuittingDisconnectingPacket();
+            mc.loadWorld(null);
+            mc.displayGuiScreen(new GuiMainMenu());
+            phase(4);
+            return false;
+        }
+        stage++;phase(3);return false;
+    }
+    void testPin(Minecraft mc)throws Exception {
+        mc.displayGuiScreen(new net.minecraft.client.gui.GuiChat());
+        try {
+            Object pin=((Deque<?>)get(spawners,"pins")).getLast();
+            Object hover=get(pin,"hover");
+            boolean found=false;
+            for(int y=25;y<mc.displayHeight/2 && !found;y+=3)
+                for(int x=8;x<mc.displayWidth;x+=5) {
+                    net.minecraft.util.text.ITextComponent part=mc.ingameGUI.getChatGUI().getChatComponent(x,y);
+                    if(part!=null && part.getStyle().getHoverEvent()==hover){found=true;break;}
+                }
+            require(found,"link not hit-testable in chat");
+            java.lang.reflect.Method click=spawners.getClass().getDeclaredMethod("pin",Minecraft.class,
+                    net.minecraft.util.text.event.HoverEvent.class);
+            click.setAccessible(true);
+            net.minecraft.util.text.event.HoverEvent real=(net.minecraft.util.text.event.HoverEvent)hover;
+            Object copy=new net.minecraft.util.text.event.HoverEvent(real.getAction(),real.getValue());
+            require(!(Boolean)click.invoke(spawners,mc,copy),"foreign chat link accepted");
+            require((Boolean)click.invoke(spawners,mc,hover),"pin click");
+            BlockPos pos=(BlockPos)get(pin,"pos");
+            require(pos.equals(new BlockPos(42,146,26)),"expected nearer spawner, got "+pos);
+            java.lang.reflect.Method save=Class.forName("dev.rlcraftceaddons.ceqol.client.tools.QuickWaypoint")
+                    .getDeclaredMethod("save",int.class,BlockPos.class,String.class);
+            save.setAccessible(true);
+            require("pointExists".equals(save.invoke(null,mc.player.dimension,pos,"duplicate")),"missing Xaero pin");
+            System.out.println("PROFILE_PIN_PASS "+pos);
+        } finally { mc.displayGuiScreen(null); }
+    }
+
     boolean done(){System.out.println("DROPS_SMOKE_PROFILE_PASS memory="+MEMORY);return true;}
 }

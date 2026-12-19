@@ -96,7 +96,7 @@ final class SettingsSearch {
         FEATURE_PAGE(FEATURES, "功能开关 switches feature settings"),
         COMPAT_PAGE(COMPATIBILITY, "兼容检查 接管 依赖 冲突 重复 compatibility diagnostics"),
         MOB_PERFORMANCE("ceqol.tools.mobs.performance", TOOLS, 7,
-                "高亮性能 预设 均衡 标签避让 重叠 发光距离 发光数量 glow range limit label overlap performance");
+                "高亮性能 预设 均衡 标签避让 重叠 发光距离 发光数量 分类显示 方框颜色 标签优先级 视野优先 星级优先 glow range limit label overlap performance color priority");
 
         int toolButton() {
             switch (this) {

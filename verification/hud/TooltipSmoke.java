@@ -47,6 +47,11 @@ public final class TooltipSmoke {
     String[] names={"rs-icons-only-apple-footer", "rs-icons-only-melon-footer", "rs-icons-only-apple-no-footer", "rs-icons-only-melon-no-footer", "forge-list-only-icons-only-apple", "forge-list-only-icons-only-melon", "rs-icons-only-narrow-wrapped-apple", "rs-icons-only-narrow-wrapped-melon", "forge-icons-only-zero", "forge-icons-only-negative3", "forge-icons-only-large40"};
     public void drawScreen(int mx,int my,float partial) {
       try {
+        if (Boolean.getBoolean("smoke.checkToolsOnly")) {
+          mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.CEQoLConfigScreen(new GuiMainMenu()));
+          GuiDrive.active=true; GuiDrive.stage=3; GuiDrive.frames=0;
+          return;
+        }
         if (!assertionsDone) { verifySingleMod(); verifyAutoFishBinding(); verifyLegacyConfigs(); verifyQualityConstructor(); verifyGeneratedVariants(); assertionsDone=true; }
         drawRect(0,0,width,height,0xff18232d);
         drawString(fontRenderer,"CE QoL: actual merged client integration smoke",16,16,0xffffff);
@@ -240,6 +245,16 @@ public final class TooltipSmoke {
           System.out.println("SMOKE_VISUAL_EDITOR_PASS initialized=true");stage=3;
         } else if(stage==3) {
           capture("ceqol-config-center");
+          if (Boolean.getBoolean("smoke.checkToolsOnly")) {
+            checkTools(mc,screen);
+            querySettings(screen,"分类显示");
+            click(screen,settingsResults(screen).get(0).id);
+            if (!((Boolean)HudChecks.field(mc.currentScreen,"performance"))) throw new AssertionError("performance search");
+            click(mc.currentScreen,68);
+            if (!mc.currentScreen.getClass().getSimpleName().equals("MobDisplayScreen"))throw new AssertionError("category UI");
+            System.out.println("SMOKE_COMPLETE type settings and tools");
+            active=false;mc.shutdown();return;
+          }
           if (Boolean.getBoolean("smoke.expectConfigHome")) {
             checkConfigHome(mc, screen);
             if (Boolean.getBoolean("smoke.expectSettingsOnboarding")) {
@@ -1104,6 +1119,25 @@ public final class TooltipSmoke {
           click(tools,62);
           for (int id:new int[]{64,66,65}) click(tools,id);
           capture("highlight-performance");
+          if (I18n.hasKey("ceqol.tools.mobs.byType")) {
+            click(tools,68);
+            GuiScreen display=mc.currentScreen;
+            if(!display.getClass().getSimpleName().equals("MobDisplayScreen"))throw new AssertionError(display);
+            click(display,11);
+            click(display,22);
+            click(display,23);
+            GuiTextField rgb=(GuiTextField)HudChecks.field(display,"color");
+            rgb.setText("GG1234");click(display,0);
+            if(mc.currentScreen!=display)throw new AssertionError("invalid color accepted");
+            capture("type-invalid");
+            click(display,33);
+            capture("type-display");
+            click(display,0);
+            if(mc.currentScreen!=tools)throw new AssertionError("lost performance screen");
+            click(tools,68);display=mc.currentScreen;
+            click(display,11);click(display,24);click(display,1);
+            if(!saved.equals(readCfg("ceqol-tools.cfg")))throw new AssertionError("draft written early");
+          }
           List<?> inputs=(List<?>)HudChecks.field(tools,"fields");
           GuiTextField radius=(GuiTextField)inputs.get(0), amount=(GuiTextField)inputs.get(1);
           if(!"32".equals(radius.getText())||!"12".equals(amount.getText()))throw new AssertionError("balanced limits");
@@ -1143,6 +1177,11 @@ public final class TooltipSmoke {
         if(I18n.hasKey("ceqol.tools.mobs.performance") &&
                 (!saved.contains("glowRange=24")||!saved.contains("glowLimit=7")||!saved.contains("avoidOverlap=false")))
           throw new AssertionError("Missing glow settings");
+        if(I18n.hasKey("ceqol.tools.mobs.byType")) {
+          for(String s:new String[]{"championColor="+0xff5555,"championGlow=false","labelPriority=RARE"})
+            if(!saved.contains(s))throw new AssertionError("missing "+s);
+          System.out.println("MOB_DISPLAY_PASS validation apply cancel");
+        }
         for(String k:new String[]{"rare=true","champion=true","blight=true","stars=4","SERPENT=true","minecraft:witch","range=55","THUNDER"})
           if(!saved.contains(k))throw new AssertionError("Missing "+k);
         click(home,18);

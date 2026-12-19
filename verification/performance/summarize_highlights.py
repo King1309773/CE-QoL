@@ -90,8 +90,41 @@ def memory(text):
             print(row)
     return rows
 
+def heap_counts(root, session):
+    values = defaultdict(lambda: [0, 0])
+    for line in (root/f"histogram-{session}.txt").read_text(encoding="utf8", errors="replace").splitlines():
+        fields = line.split()
+        if len(fields) < 4 or not fields[0].endswith(":"):
+            continue
+        name = fields[3].split("/0x")[0]
+        values[name][0] += int(fields[1])
+        values[name][1] += int(fields[2])
+    return values
+
+def print_growth(root, sessions):
+    import operator
+    samples = [heap_counts(root, n) for n in sessions]
+    counts = []
+    for cls in set().union(*samples):
+        n, size = zip(*(sample[cls] for sample in samples))
+        counts.append((size[-1]-size[0], cls, *n, *size))
+    counts.sort(reverse=True, key=operator.itemgetter(0))
+    with (root/"growth.csv").open("w", encoding="utf8", newline="") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(["delta","class"]+[f"count{k}" for k in sessions]+[f"bytes{k}" for k in sessions])
+        writer.writerows(counts)
+    for row in counts[:10]:
+        print(*row)
+    mods=[row for row in counts if "rlcraftceaddons." in row[1] or "northwestwind.forgeautofish" in row[1]]
+    print("CE QoL package shallow byte change",sum(row[0] for row in mods))
+    for row in mods[:3]:
+        print(*row)
+
 def print_memory_summary(root, text):
     rows=memory(text)
+    sessions=[k for k in (1,6,12) if (root/f"histogram-{k}.txt").is_file()]
+    if len(sessions)>1:
+        print_growth(root,sessions)
     with (root/"memory.csv").open("w", newline="") as out:
         writer=csv.DictWriter(out,fieldnames=list(rows[0]))
         writer.writeheader()
@@ -107,6 +140,9 @@ if __name__=="__main__":
         assert 'DROPS_SMOKE_COMPLETE' in log and 'DROPS_SMOKE_PROFILE_PASS' in log
         if 'PROFILE_MEM sec=' in log:
             print_memory_summary(root,log)
+        elif 'PROFILE_FOCUS_PASS' in log:
+            assert all(marker in log for marker in ['CE_COMPAT_PASS', 'PROFILE_TYPES_PASS', 'PROFILE_PIN_PASS'])
+            print(*[line for line in log.splitlines() if 'PROFILE_FOCUS' in line or 'PROFILE_PIN_PASS' in line],sep='\n')
         elif 'PROFILE_PARTS_PASS' in log:
             parts(log)
         else:

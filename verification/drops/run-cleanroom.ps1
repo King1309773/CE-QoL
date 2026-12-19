@@ -21,7 +21,7 @@ param(
     [switch]$CheckBackupOnboarding,
     [switch]$CheckFreeCam,
     [switch]$CheckMobHighlights,
-    [ValidateSet('memory','control','frames','parts','soak')][string]$ProfileHighlights,
+    [ValidateSet('memory','control','frames','parts','soak','soak-control','focus')][string]$ProfileHighlights,
     [switch]$CleanProfile,
     [switch]$ScanBench,
     [switch]$CompareScans,
@@ -39,7 +39,7 @@ param(
 $ErrorActionPreference='Stop'
 if ($CleanProfile -and (!$ProfileHighlights -or $PrepareOnly)) { throw 'Cleanup is for completed highlight profiles only' }
 if ($ProfileHighlights) {
-    $WithoutHelpers=$true
+    $WithoutHelpers=$ProfileHighlights -ne "focus"
     if ($PSBoundParameters.Keys | Where-Object { $_ -match '^(Check|ScanBench|CompareScans)' }) {
         throw 'Run one profile at a time without other scenarios'
     }
@@ -201,11 +201,15 @@ if ($ScanBench) {
 }
 if ($ProfileHighlights) {
     $launch=@("-Ddrops.profile=$ProfileHighlights") + $launch
-    $warnings=($ProfileHighlights -ne 'control').ToString().ToLowerInvariant()
+    if ($ProfileHighlights -eq "focus") {
+        @('actions {','    B:POINT=true','}','mobs {','    B:rare=true','    B:blight=true','}') |
+            Set-Content -LiteralPath "$game/config/ceqol-tools.cfg" -Encoding ascii
+    }
+    $warnings=($ProfileHighlights -notin 'control','soak-control').ToString().ToLowerInvariant()
     @('features {'," B:warnWither=$warnings"," B:warnGorgon=$warnings"," B:warnElder=$warnings",'}') | Set-Content -LiteralPath "$game/config/ceqol-features.cfg" -Encoding ascii
     $opts=Join-Path $game 'options.txt'
     $lines=[IO.File]::ReadAllLines($opts) | Where-Object {$_ -notmatch '^(renderDistance|enableVsync|maxFps|pauseOnLostFocus|fullscreen|soundCategory_master):'}
-    [IO.File]::WriteAllLines($opts, [string[]]($lines+@('renderDistance:6',$(if($ProfileHighlights -eq 'soak'){'maxFps:40'}else{'maxFps:260'}),'enableVsync:false','pauseOnLostFocus:false','fullscreen:false','soundCategory_master:0.0')),[Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllLines($opts, [string[]]($lines+@('renderDistance:6',$(if($ProfileHighlights -like 'soak*' -or $ProfileHighlights -eq 'focus'){'maxFps:40'}else{'maxFps:260'}),'enableVsync:false','pauseOnLostFocus:false','fullscreen:false','soundCategory_master:0.0')),[Text.UTF8Encoding]::new($false))
 }
 if ($CheckMobHighlights) {
     $launch = @('-Ddrops.checkMobHighlights=true') + $launch
@@ -235,7 +239,7 @@ if ($PrepareOnly) {
 }
 $stdout=Join-Path $fixture 'stdout.log'
 function Invoke-DropsSmoke([string]$required) {
-    & python -B (Join-Path $repo 'verification/windows/run-isolated.py') --timeout $(if ($ProfileHighlights -eq "soak") { 3500 } elseif ($ProfileHighlights) { 1500 } else { 480 }) (Join-Path $Java25Home 'bin/java.exe') $fixture
+    & python -B (Join-Path $repo 'verification/windows/run-isolated.py') --timeout $(if ($ProfileHighlights -like "soak*") { 3500 } elseif ($ProfileHighlights) { 1500 } else { 480 }) (Join-Path $Java25Home 'bin/java.exe') $fixture
     if ($LASTEXITCODE -ne 0) { throw "The isolated drops check exited with status $LASTEXITCODE." }
     $result=Select-String -LiteralPath $stdout -Pattern 'DROPS_SMOKE_' | ForEach-Object { $_.Line }
     $result
