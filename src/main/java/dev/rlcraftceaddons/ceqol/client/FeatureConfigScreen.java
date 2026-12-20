@@ -31,7 +31,8 @@ final class FeatureConfigScreen extends GuiScreen {
             Feature.HIDE_NAUSEA, Feature.HIDE_BLINDNESS, Feature.SHOW_INVISIBLE_MOBS,
             Feature.XAERO_BIOMES, Feature.EXTRA_TOOLTIPS,
             Feature.BAUBLE_REFILL, Feature.BAUBLE_REROLL, Feature.SCROLL_TOOLTIPS,
-            Feature.WARN_WITHER, Feature.WARN_GORGON, Feature.WARN_ELDER);
+            Feature.WARN_WITHER, Feature.WARN_GORGON, Feature.WARN_ELDER,
+            Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP, Feature.NETHER_CLEANUP);
     private static final int SAVE = 0, CANCEL = 1, PREVIOUS = 2, NEXT = 3, FIRST_FEATURE = 10;
     private final GuiScreen parent;
     private final Feature searchTarget;

@@ -120,6 +120,34 @@ public class FeatureConfigTest {
         assertEquals(edited, new FeatureConfig(path).saved());
     }
 
+    @Test public void cleanupTogglesApplyIndependentlyAndPersist() throws Exception {
+        File file = new File(directory.getRoot(), FeatureConfig.FILE_NAME);
+        FeatureConfig cfg = new FeatureConfig(file);
+        EnumSet<Feature> flags = cfg.saved();
+        for (Feature off : new Feature[]{Feature.RAIDS_CLEANUP,Feature.CARPET_CLEANUP}) {
+            flags.add(Feature.RAIDS_CLEANUP);
+            flags.add(Feature.CARPET_CLEANUP);
+            flags.remove(off);
+            cfg.save(flags);
+            assertEquals(off != Feature.RAIDS_CLEANUP,Feature.RAIDS_CLEANUP.enabled());
+            assertEquals(off != Feature.CARPET_CLEANUP,Feature.CARPET_CLEANUP.enabled());
+            assertEquals(flags,new FeatureConfig(file).saved());
+        }
+    }
+
+    @Test public void netherCleanupChangesOnlyAfterRestart() throws Exception {
+        File file = new File(directory.getRoot(), FeatureConfig.FILE_NAME);
+        FeatureConfig cfg = new FeatureConfig(file);
+        EnumSet<Feature> flags = cfg.saved();
+        assertTrue(flags.remove(Feature.NETHER_CLEANUP));
+        cfg.save(flags);
+        assertTrue(Feature.NETHER_CLEANUP.enabled());
+        assertEquals(flags,new FeatureConfig(file).saved());
+        assertFalse(Feature.NETHER_CLEANUP.enabled());
+        assertTrue(Feature.CARPET_CLEANUP.enabled());
+        assertTrue(Feature.RAIDS_CLEANUP.enabled());
+    }
+
     private static EnumSet<Feature> expectedDefaults() {
         EnumSet<Feature> result = EnumSet.allOf(Feature.class);
         result.remove(Feature.QUALITY_TARGET_PROTECTION);

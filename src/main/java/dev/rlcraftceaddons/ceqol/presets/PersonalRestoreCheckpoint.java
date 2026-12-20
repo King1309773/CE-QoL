@@ -85,7 +85,7 @@ final class PersonalRestoreCheckpoint {
     byte[] encode() throws IOException {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT);
-        root.addProperty("version", options == null ? 3 : 6);
+        root.addProperty("version", options == null ? 3 : PersonalBackupService.VERSION);
         if (options != null) {
             root.add("options_before", options.before.encode());
             root.add("options_after", options.after.encode());
@@ -115,7 +115,7 @@ final class PersonalRestoreCheckpoint {
             }
             int versionNumber = version.getAsBigDecimal().intValueExact();
             int fields = (root.has("settings") ? 8 : 7) + (versionNumber >= 4 ? 6 : versionNumber == 3 ? 4 : 0);
-            if (versionNumber < 1 || versionNumber > 6 || root.size() != fields) {
+            if (versionNumber < 1 || versionNumber > PersonalBackupService.VERSION || root.size() != fields) {
                 throw new IOException("Unsupported personal restore undo checkpoint");
             }
             PresetUndo settings = root.has("settings")

@@ -32,7 +32,10 @@ public enum Feature {
     WARN_WITHER("warnWither", false, false),
     WARN_GORGON("warnGorgon", false, false),
     WARN_ELDER("warnElder", false, false),
-    SCROLL_TOOLTIPS("scrollTooltips", false, false);
+    SCROLL_TOOLTIPS("scrollTooltips", false, false),
+    RAIDS_CLEANUP("raidsCleanup", false),
+    CARPET_CLEANUP("carpetCleanup", false),
+    NETHER_CLEANUP("netherCleanup", true);
 
     public final String key;
     public final boolean restart;

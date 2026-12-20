@@ -30,6 +30,9 @@ final class FeatureAvailability {
             if (!loaded.test("jeresources")) return "JER";
         }
         switch (feature) {
+            case RAIDS_CLEANUP: return loaded.test("raids") ? "" : "Raids Backport";
+            case NETHER_CLEANUP: return loaded.test("nb") ? "" : "Unseen’s Nether Backport";
+            case CARPET_CLEANUP: return loaded.test("forgedcarpet") ? "" : "Forged Carpet";
             case BAUBLE_REFILL:
                 if (!loaded.test("craftingtweaks") && !loaded.test("refinedstorage")) return "Crafting Tweaks / RS";
                 return loaded.test("bountifulbaubles") ? "" : "Bountiful Baubles";
@@ -55,7 +58,8 @@ final class FeatureAvailability {
                          boolean multiplayer, boolean chinese, boolean dropsHidden) {
         if (missing) return State.MISSING;
         if (feature == Feature.RS_QUALITY_TRANSFER && multiplayer) return State.SERVER_CONTROLLED;
-        if (multiplayer && (feature == Feature.QUALITY_PREVIEW || feature == Feature.QUALITY_TARGET_NOTICE
+        if (multiplayer && (feature == Feature.NETHER_CLEANUP || feature == Feature.RAIDS_CLEANUP || feature == Feature.CARPET_CLEANUP
+                || feature == Feature.QUALITY_PREVIEW || feature == Feature.QUALITY_TARGET_NOTICE
                 || feature == Feature.QUALITY_TARGET_PROTECTION)) return State.SINGLEPLAYER;
         if ((feature == Feature.CHINESE_TRANSLATIONS || feature == Feature.XAERO_BIOMES) && !chinese) return State.CHINESE_ONLY;
         if (isDrop(feature) && dropsHidden) return State.JER_HIDDEN;

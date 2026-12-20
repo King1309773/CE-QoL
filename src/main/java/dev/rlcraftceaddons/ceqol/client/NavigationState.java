@@ -11,7 +11,8 @@ import net.minecraftforge.fml.common.Loader;
 /** Persist explicit choices, keep transient page positions in memory, never touch gameplay profiles. */
 final class NavigationState {
     private static final EnumSet<Entry> NEW = EnumSet.of(Entry.BAUBLE_REFILL, Entry.BAUBLE_REROLL,
-            Entry.SCROLL_TOOLTIPS, Entry.WARN_WITHER, Entry.WARN_GORGON, Entry.WARN_ELDER);
+            Entry.SCROLL_TOOLTIPS, Entry.WARN_WITHER, Entry.WARN_GORGON, Entry.WARN_ELDER,
+            Entry.RAIDS_CLEANUP, Entry.CARPET_CLEANUP, Entry.NETHER_CLEANUP);
     private static NavigationState instance;
     static NavigationState get() {
         if (instance==null) instance=new NavigationState(new File(Loader.instance().getConfigDir(),"ceqol-navigation.cfg"));

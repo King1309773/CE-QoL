@@ -98,7 +98,7 @@ public final class BackupOptions {
     }
 
     public static BackupOptions decode(JsonObject document) throws IOException {
-        return decode(document, 6);
+        return decode(document, 8);
     }
 
     // Validate each legacy schema but leave settings added later out of the restore plan.
@@ -110,14 +110,24 @@ public final class BackupOptions {
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
             }
-            if (version < 6) {
+            if (version < 8) {
                 Map<String,String> migrated = new LinkedHashMap<>(values);
                 Map<String,String> defaults = encodeTools(new ToolSettings());
+                List<Feature> addedFeatures = new ArrayList<>();
+                if (version < 7) Collections.addAll(addedFeatures, Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP);
+                addedFeatures.add(Feature.NETHER_CLEANUP);
+                for (Feature feature : addedFeatures) {
+                    String key = "features." + feature.key;
+                    if (values.containsKey(key)) throw new IOException("Unexpected legacy option "+key);
+                    migrated.put(key, Boolean.toString(feature.defaultEnabled));
+                }
                 List<String> added = new ArrayList<>();
                 if (version == 4) Collections.addAll(added,"mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap");
-                added.add("mobs.labelPriority");
-                for (String prefix : Arrays.asList("mobs.rare","mobs.champion","mobs.blight"))
-                    for (String suffix : Arrays.asList("Box","Label","Glow","Color")) added.add(prefix+suffix);
+                if (version < 6) {
+                    added.add("mobs.labelPriority");
+                    for (String prefix : Arrays.asList("mobs.rare","mobs.champion","mobs.blight"))
+                        for (String suffix : Arrays.asList("Box","Label","Glow","Color")) added.add(prefix+suffix);
+                }
                 for (String key : added) {
                     if (values.containsKey(key)) throw new IOException("Unexpected legacy option "+key);
                     migrated.put(key,defaults.get(key));

@@ -36,7 +36,7 @@ public final class PersonalBackupService {
     private static final String UNDO_DIRECTORY = "personal-backup-undo";
     private static final Object RESTORE_LOCK = new Object();
     private static final String FORMAT = "ceqol-personal-backup";
-    private static final int VERSION = 6;
+    static final int VERSION = 8;
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss", Locale.ROOT);
     private final java.io.File directory;

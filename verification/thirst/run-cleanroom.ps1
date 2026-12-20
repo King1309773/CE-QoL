@@ -49,13 +49,8 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     --srg-in (Join-Path $repo 'build/createMcpToSrg/output.tsrg') --live
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $stdout=Join-Path $fixture 'stdout.log'
-$process=Start-Process -FilePath $java25 -ArgumentList ('"@'+$argsFile+'"') -WorkingDirectory $game `
-    -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError (Join-Path $fixture 'stderr.log')
-"Started isolated skill thirst smoke PID $($process.Id). Log: $stdout"
-if (-not $process.WaitForExit(480000)) {
-    $process.Kill()
-    throw "The fixture timed out. See $stdout."
-}
+& python -B (Join-Path $repo 'verification/windows/run-isolated.py') $java25 $fixture --timeout 480
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $results=Select-String -LiteralPath $stdout -Pattern 'SKILL_THIRST_' | ForEach-Object { $_.Line }
 $results
-if ($process.ExitCode -ne 0 -or -not ($results -match 'SKILL_THIRST_SMOKE_COMPLETE')) { exit 1 }
+if (-not ($results -match 'SKILL_THIRST_SMOKE_COMPLETE')) { exit 1 }

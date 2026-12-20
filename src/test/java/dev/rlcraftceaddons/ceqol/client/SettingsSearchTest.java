@@ -33,6 +33,17 @@ public class SettingsSearchTest {
         assertEquals("", CAMERA.source());
     }
 
+    @Test public void cleanupSearchAndCategories() {
+        assertEquals(NETHER_CLEANUP,first("下界 内存").entry);
+        assertEquals(Category.INPUT,Category.of(NETHER_CLEANUP));
+        assertEquals(RAIDS_CLEANUP,first("袭击 内存").entry);
+        assertEquals(CARPET_CLEANUP,first("Carpet 清理").entry);
+        assertEquals(Category.INPUT,Category.of(RAIDS_CLEANUP));
+        assertEquals(Category.INPUT,Category.of(CARPET_CLEANUP));
+        assertEquals("Raids Backport",RAIDS_CLEANUP.source());
+        assertEquals("Forged Carpet",CARPET_CLEANUP.source());
+    }
+
     @Test public void commonQueriesResolveToTheSpecificControl() {
         assertEquals(ROD_RESERVE, first("耐久").entry);
         assertEquals(30, first("鱼竿 阈值").entry.control);

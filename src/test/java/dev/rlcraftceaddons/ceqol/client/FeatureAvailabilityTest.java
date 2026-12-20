@@ -24,6 +24,15 @@ public class FeatureAvailabilityTest {
         assertEquals("", FeatureAvailability.missing(Feature.LOOT_TABLE_DROPS, id -> true));
     }
 
+    @Test public void cleanupIsLocalAndRequiresOnlyItsOwnMod() {
+        assertEquals("Raids Backport", FeatureAvailability.missing(Feature.RAIDS_CLEANUP, "forgedcarpet"::equals));
+        assertEquals("Forged Carpet", FeatureAvailability.missing(Feature.CARPET_CLEANUP, "raids"::equals));
+        assertEquals("", FeatureAvailability.missing(Feature.RAIDS_CLEANUP, "raids"::equals));
+        assertEquals("", FeatureAvailability.missing(Feature.CARPET_CLEANUP, "forgedcarpet"::equals));
+        for (Feature f : new Feature[]{Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP})
+            assertEquals(SINGLEPLAYER, FeatureAvailability.resolve(f,true,true,false,true,true,false));
+    }
+
     @Test public void distinguishesPendingRestartFromEffectiveEnablement() {
         assertEquals(RESTART_PENDING, FeatureAvailability.resolve(Feature.CHINESE_TRANSLATIONS,
                 true, false, false, false, true, false));

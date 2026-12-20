@@ -507,7 +507,51 @@ public final class PersonalBackupServiceTest {
     private JsonObject options(Path file) throws IOException {
         return PresetJson.decodeObject(Files.readAllBytes(file),6,2097152);
     }
+    @Test public void v7KeepsNetherSettingDuringRestoreAndUndo() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        fields.addProperty("features.netherCleanup","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",7);
+        fields.remove("features.netherCleanup");
+        fields.addProperty("features.carpetCleanup","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject live=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("false",live.get("features.netherCleanup").getAsString());
+        assertEquals("false",live.get("features.carpetCleanup").getAsString());
+        service.undo(service.previewUndo());
+        live=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("false",live.get("features.netherCleanup").getAsString());
+        assertEquals("true",live.get("features.carpetCleanup").getAsString());
+    }
+
+    @Test public void v6RestoresFeaturesWithoutOverwritingCleanupSwitches() throws Exception {
+        Path file = service.exportCurrent();
+        JsonObject backup = options(file);
+        JsonObject fields = backup.getAsJsonObject("options");
+        fields.addProperty("features.raidsCleanup","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",6);
+        fields.remove("features.raidsCleanup");
+        fields.remove("features.carpetCleanup");
+        fields.remove("features.netherCleanup");
+        fields.addProperty("features.warnWither","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject live=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("false",live.get("features.raidsCleanup").getAsString());
+        assertEquals("true",live.get("features.carpetCleanup").getAsString());
+        assertEquals("true",live.get("features.warnWither").getAsString());
+    }
+
     private static void dropDisplay(JsonObject fields) {
+        fields.remove("features.raidsCleanup");
+        fields.remove("features.carpetCleanup");
+        fields.remove("features.netherCleanup");
         fields.remove("mobs.labelPriority");
         for (String type : Arrays.asList("rare","champion","blight"))
             for (String part : Arrays.asList("Color","Glow","Label","Box"))
@@ -525,7 +569,7 @@ public final class PersonalBackupServiceTest {
     private void legacyHighlightRestore(int schema) throws Exception {
         Path file = service.exportCurrent();
         JsonObject backup = options(file);
-        assertEquals(6, backup.get("version").getAsInt());
+        assertEquals(8, backup.get("version").getAsInt());
         JsonObject fields = backup.getAsJsonObject("options");
         fields.addProperty("mobs.rareBox","false");
         fields.addProperty("mobs.championColor","255");
@@ -541,7 +585,7 @@ public final class PersonalBackupServiceTest {
         dropDisplay(fields);
         if (schema==4) for (String key : Arrays.asList("mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap")) fields.remove(key);
         Files.write(file,PresetJson.encode(backup));
-        try { service.read(file); fail("accepted incomplete v6"); } catch (IOException expected) {}
+        try { service.read(file); fail("accepted incomplete v7"); } catch (IOException expected) {}
         backup.addProperty("version",schema);
         fields.addProperty("mobs.stars","6");
         Files.write(file,PresetJson.encode(backup));

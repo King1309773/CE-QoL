@@ -15,6 +15,9 @@ public final class SettingLabel {
             case TEMPERATURE_WARNINGS_ONLY: case TEMPERATURE_ITEM_TOOLTIP: return "Simple Difficulty";
             case WARN_GORGON: return "Ice and Fire";
             case BAUBLE_REFILL: case BAUBLE_REROLL: return "Bountiful Baubles";
+            case RAIDS_CLEANUP: return "Raids Backport";
+            case NETHER_CLEANUP: return "Unseen’s Nether Backport";
+            case CARPET_CLEANUP: return "Forged Carpet";
             case RS_QUALITY_TRANSFER: return "Refined Storage";
             case SCRIPTED_DROPS: return "CraftTweaker";
             case MOB_DROP_LOOKUP_SHORTCUT: return "HEI / JEI";

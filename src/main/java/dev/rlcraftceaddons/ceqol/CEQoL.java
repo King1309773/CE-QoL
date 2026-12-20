@@ -14,6 +14,9 @@ import dev.rlcraftceaddons.reforgingquality.ReforgingQuality;
 import dev.rlcraftceaddons.sdtemperaturehud.SDTemperatureHud;
 import dev.rlcraftceaddons.thirstpreview.ThirstPreview;
 import dev.rlcraftceaddons.visualcontrols.VisualControls;
+import dev.rlcraftceaddons.ceqol.compat.memory.SessionCleanup;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
+import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.event.FMLConstructionEvent;
@@ -22,7 +25,7 @@ import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 
 /** The CE QoL features retain their existing resources and settings. */
-@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.6.4",
+@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.6.6",
         acceptedMinecraftVersions = "[1.12.2]", clientSideOnly = true,
         acceptableRemoteVersions = "*",
         dependencies = "required-after:simpledifficulty@[0.3.9,0.4);required-after:qualitytools@[1.0.7_for_1.12.2];after:appleskin;after:controlling",
@@ -32,6 +35,18 @@ public final class CEQoL {
     private static dev.rlcraftceaddons.ceqol.presets.PresetService presetService;
     public static dev.rlcraftceaddons.ceqol.presets.PresetService presets() {
         if(presetService==null)throw new IllegalStateException("CE QoL is not initialized");return presetService;
+    }
+
+    private final SessionCleanup cleanup = new SessionCleanup();
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        cleanup.starting(event.getServer());
+    }
+
+    @Mod.EventHandler
+    public void serverStopped(FMLServerStoppedEvent event) {
+        cleanup.stopped();
     }
 
     @Mod.EventHandler
@@ -65,6 +80,7 @@ public final class CEQoL {
         FullscreenIme.register();
         AutoFishModule.initialize();
         ClientTools.register();
+        cleanup.register();
         if (Feature.CHINESE_TRANSLATIONS.enabled()) FirstAidHeadLabel.register();
     }
 

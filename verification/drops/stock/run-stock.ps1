@@ -9,8 +9,6 @@ $mods=Join-Path $game 'mods'
 $classes=Join-Path $fixture 'classes'
 New-Item -ItemType Directory -Force -Path $mods,$classes,"$game/config/jeresources","$game/scripts","$fixture/captures" | Out-Null
 Copy-Item -LiteralPath "$source/runtime-classpath.txt" -Destination $fixture
-$launcher=(Get-Content -LiteralPath "$source/launch.ps1" -Raw).Replace("'-Dfml.disableVersionCheck=true'", "'-Dfml.disableVersionCheck=true','-Dhttp.proxyHost=127.0.0.1','-Dhttp.proxyPort=1','-Dhttps.proxyHost=127.0.0.1','-Dhttps.proxyPort=1'")
-$launcher | Set-Content -LiteralPath "$fixture/launch.ps1" -Encoding UTF8
 $forgeConfig=(Get-Content -LiteralPath "$source/game/config/forge.cfg" -Raw).Replace('B:disableVersionCheck=false','B:disableVersionCheck=true')
 $forgeConfig | Set-Content -LiteralPath "$game/config/forge.cfg" -Encoding ASCII
 $jei='jei_1.12.2-4.16.1.1013.jar'
@@ -36,4 +34,19 @@ $devJar=Join-Path $fixture 'harness-dev.jar'
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 & "$jdk/bin/java.exe" -cp "$specialSource;$cp" net.md_5.specialsource.SpecialSource --in-jar $devJar --out-jar "$mods/stockdropsmoke-test.jar" --srg-in "$repo/build/createMcpToSrg/output.tsrg" --live
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-& "$fixture/launch.ps1" -Artifact $artifactPath -KeepConfig
+Copy-Item -LiteralPath $artifactPath -Destination "$mods/ceqol.jar" -Force
+$native='E:/PCL/.minecraft/versions/Rlcraft-CEAddons v涛.3/Rlcraft-CEAddons v涛.3-natives'
+$launch=@('-Xms256M','-Xmx1536M',('-Djava.library.path="'+$native+'"'),'-Dsmoke.captures=../captures',
+    '-Dfml.disableVersionCheck=true','-Dhttp.proxyHost=127.0.0.1','-Dhttp.proxyPort=1','-Dhttps.proxyHost=127.0.0.1','-Dhttps.proxyPort=1',
+    '-cp',('"'+$runtimeCp+'"'),'net.minecraft.launchwrapper.Launch','--username','DropsSmoke',
+    '--version','isolated-stock-drops','--gameDir','.', '--assetsDir','"E:/PCL/.minecraft/assets"',
+    '--assetIndex','1.12','--uuid','00000000000000000000000000000001','--accessToken','0',
+    '--userType','legacy','--versionType','Forge','--tweakClass','net.minecraftforge.fml.common.launcher.FMLTweaker',
+    '--width','1024','--height','640')
+@{FilePath="$jdk/bin/java.exe"; Arguments=$launch -join ' '; WorkingDirectory=$game} |
+    ConvertTo-Json | Set-Content -LiteralPath "$fixture/launch-stock.json" -Encoding UTF8
+& python -B "$repo/verification/windows/run-isolated.py" $fixture
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if (!(Select-String -LiteralPath "$fixture/stdout.log" -SimpleMatch 'STOCK_DROPS_COMPLETE' -Quiet)) {
+    throw 'Stock drop checks did not complete.'
+}
