@@ -57,7 +57,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
     private int shortcutWidth, conflictCount;
     private String shortcutDetail;
     private GuiTextField search;
-    private String query = "";
+    private String query = "", lastQuery;
     private List<Result> index = Collections.emptyList(), results = Collections.emptyList();
 
     public CEQoLConfigScreen(GuiScreen parent) {
@@ -107,13 +107,18 @@ public final class CEQoLConfigScreen extends GuiScreen {
         List<ShortcutCheck> shortcuts = ShortcutCheck.scan(mc.gameSettings.keyBindings);
         conflictCount = (int) shortcuts.stream().filter(row -> !row.conflicts.isEmpty()).count();
         shortcutDetail = conflictCount == 0 ? tr("detail.19") : ShortcutScreen.summary(shortcuts);
+        lastQuery = null;
         index = SettingsSearch.index(key -> I18n.format(key));
         refreshResults();
     }
 
     private void refreshResults() {
-        showResults = !SettingsSearch.normalizedQuery(query).isEmpty();
-        results = SettingsSearch.find(index, query);
+        String normalized = SettingsSearch.normalizedQuery(query);
+        showResults = !normalized.isEmpty();
+        if (!normalized.equals(lastQuery)) {
+            results = SettingsSearch.findNormalized(index, normalized);
+            lastQuery = normalized;
+        }
         resultPage = Math.min(resultPage, resultPages() - 1);
         rebuildButtons();
     }
@@ -250,6 +255,8 @@ public final class CEQoLConfigScreen extends GuiScreen {
                     Result result = results.get(button.id - FIRST_RESULT);
                     SettingsSearch.Entry entry = result.entry;
                     if (entry.feature != null) mc.displayGuiScreen(new CategoryScreen(this,Category.of(entry),entry));
+                    else if (entry==SettingsSearch.Entry.CAMERA)
+                        mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(this));
                     else if (entry.screen==TOOLS && entry.toolButton()>=0)
                         mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(this,entry.control)
                                 .highlightOption(entry.toolButton()));
@@ -438,8 +445,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
                 MenuButton entry = (MenuButton)button;
                 if ((entry.isMouseOver() || entry.hasKeyboardFocus()) && entry.hasTip) {
                     if (detailLine && !showResults && !entry.detail.isEmpty()
-                            && fontRenderer.getStringWidth(entry.detail) <= panelWidth - 2 * PADDING
-                            && fontRenderer.getStringWidth(entry.displayString) <= entry.width - (entry.icon.isEmpty() ? 8 : 45)) {
+                            && entry.inlineTip) {
                         drawCenteredString(fontRenderer, entry.detail, width / 2, panelY + footerTop - 17, 0xCCCCCC);
                         break;
                     }
@@ -469,7 +475,28 @@ public final class CEQoLConfigScreen extends GuiScreen {
     private final class MenuButton extends ConfigButton {
         private final String detail;
         private final ItemStack icon;
-        private boolean hasTip;
+        private boolean hasTip, inlineTip, unicode, bidi, hints;
+        private FontRenderer measured;
+        private int space, lineHeight;
+        private String title, hint, source;
+
+        private void measure(FontRenderer font, int available, boolean showHint) {
+            if (measured == font && lineHeight == font.FONT_HEIGHT && unicode == font.getUnicodeFlag()
+                    && bidi == font.getBidiFlag() && space == available && hints == showHint
+                    && displayString.equals(source)) return;
+            measured = font;
+            lineHeight = font.FONT_HEIGHT;
+            unicode = font.getUnicodeFlag();
+            bidi = font.getBidiFlag();
+            space = available;
+            hints = showHint;
+            source = displayString;
+            title = fit(font, source, space);
+            hint = showHint ? fit(font, detail, space) : "";
+            hasTip = !title.equals(source) || !hint.equals(detail);
+            inlineTip = !detail.isEmpty() && font.getStringWidth(detail) <= panelWidth - 2 * PADDING
+                    && font.getStringWidth(source) <= width - (icon.isEmpty() ? 8 : 45);
+        }
 
         MenuButton(int id, int x, int y, int width, int height, String title, String detail, ItemStack icon, boolean activeTab) {
             super(id, x, y, width, height, title);
@@ -486,7 +513,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
         @Override protected void drawContents(Minecraft minecraft, int labelColor) {
             FontRenderer font = minecraft.fontRenderer;
             if (icon.isEmpty() || height < 23) {
-                hasTip = !detail.isEmpty() || font.getStringWidth(displayString) > width - 8;
+                measure(font, width - 8, false);
                 super.drawContents(minecraft, labelColor);
                 return;
             }
@@ -504,13 +531,11 @@ public final class CEQoLConfigScreen extends GuiScreen {
             }
             int available = width - (enabled ? 45 : 36);
             int centerY = y + height / 2;
-            String title = fit(font, displayString, available);
             boolean showHint = showResults && height >= 25;
+            measure(font, available, showHint);
             font.drawStringWithShadow(title, x + 31,
                     centerY - (showHint ? font.FONT_HEIGHT + 1 : font.FONT_HEIGHT / 2), labelColor);
-            String hint = showHint ? fit(font, detail, available) : "";
             if (showHint) font.drawStringWithShadow(hint, x + 31, centerY + 2, 0xD0D0D0);
-            hasTip = !title.equals(displayString) || !hint.equals(detail);
             if (enabled) {
                 int arrow = x + width - 9;
                 int color = 0xFF000000 | labelColor;

@@ -3,12 +3,16 @@ package dev.rlcraftceaddons.ceqol.client;
 import dev.rlcraftceaddons.ceqol.config.Feature;
 import java.util.function.Predicate;
 import net.minecraft.util.Util;
+import net.minecraftforge.fml.common.Loader;
+import net.minecraftforge.fml.common.ModContainer;
+import dev.rlcraftceaddons.ceqol.compat.memory.NetherStructures;
 
 final class FeatureAvailability {
     enum State {
         ENABLED("enabled", 0x9CCDC1),
         DISABLED("disabled", 0xB9C4C6),
         RESTART_PENDING("restart_pending", 0xF2CD8C),
+        INCOMPATIBLE("incompatible", 0xFFC3A0),
         MISSING("missing", 0xFFC3A0),
         SERVER_CONTROLLED("server", 0xAFCBE4),
         SINGLEPLAYER("singleplayer", 0xAFCBE4),
@@ -22,6 +26,30 @@ final class FeatureAvailability {
             this.key = key;
             this.color = color;
         }
+    }
+
+    static String requirement(Feature feature) {
+        if (feature == Feature.NETHER_CLEANUP) {
+            ModContainer mod = Loader.instance().getIndexedModList().get("nb");
+            return netherIssue(mod == null ? null : mod.getVersion());
+        }
+        return missing(feature, Loader::isModLoaded);
+    }
+
+    static String netherIssue(String installed) {
+        if (installed == null) return "Unseen’s Nether Backport";
+        if (NetherStructures.supports(installed)) return "";
+        return installed + " → " + NetherStructures.SUPPORTED_VERSION;
+    }
+
+    static State runtime(Feature feature, boolean active, boolean saved, boolean missing,
+                         boolean multiplayer, boolean chinese, boolean dropsHidden) {
+        if (missing && feature == Feature.NETHER_CLEANUP && Loader.isModLoaded("nb")) return State.INCOMPATIBLE;
+        return resolve(feature,active,saved,missing,multiplayer,chinese,dropsHidden);
+    }
+
+    static String detail(State state) {
+        return state == State.INCOMPATIBLE ? "state.version_detail" : "state.missing_detail";
     }
 
     static String missing(Feature feature, Predicate<String> loaded) {

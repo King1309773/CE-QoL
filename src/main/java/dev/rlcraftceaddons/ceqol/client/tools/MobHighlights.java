@@ -24,6 +24,7 @@ public final class MobHighlights {
     private static final String KEY = "ceqol.tools.mobs.";
     private final MobSightings sightings = new MobSightings();
     private final List<Mark> marks = new ArrayList<>();
+    private final List<EntityLiving> nearby = new ArrayList<>();
     private final Set<EntityLiving> blights = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<ResourceLocation> rareIds=new HashSet<>();
     private World world;
@@ -120,33 +121,26 @@ public final class MobHighlights {
         sightings.expire(tick);
         // The marker can appear after its owner, or anywhere in the loaded list.
         boolean checkBlight=options.blight && MobTraits.blights();
-        if (checkBlight) {
+        double rangeSq = options.range * options.range;
+        try {
             for (Entity e : world.loadedEntityList) {
                 if (e.isDead) continue;
-                EntityLiving parent = MobTraits.blightParent(e);
-                if (parent != null) blights.add(parent);
+                if (checkBlight) {
+                    EntityLiving parent = MobTraits.blightParent(e);
+                    if (parent != null) blights.add(parent);
+                }
+                if (!(e instanceof EntityLiving) || !e.isEntityAlive()) continue;
+                double sq = mc.player.getDistanceSq(e);
+                if (sq > rangeSq) continue;
+                if (checkBlight) nearby.add((EntityLiving)e);
+                else classify((EntityLiving)e, sq, false);
             }
+            // Markers can follow their owners. Revisit only in-range living candidates, in list order.
+            for (EntityLiving mob : nearby) classify(mob, mc.player.getDistanceSq(mob), blights.contains(mob));
+        } finally {
+            nearby.clear();
+            blights.clear();
         }
-
-        for (Entity e : world.loadedEntityList) {
-            if (!(e instanceof EntityLiving) || !e.isEntityAlive()) continue;
-            double sq = mc.player.getDistanceSq(e);
-            if (sq > options.range * options.range) continue;
-            EntityLiving mob = (EntityLiving)e;
-            boolean rare = options.rare && rare(mob);
-            boolean blight = checkBlight && blights.contains(mob);
-            int tier = options.champion ? MobTraits.tier(mob) : 0;
-            if (!options.matchesTier(tier)) tier = 0;
-            if (!rare && !blight && tier == 0) continue;
-            Mark mark = new Mark(mob, rare, tier, blight, Math.sqrt(sq), options, marks.size());
-            marks.add(mark);
-            MobGlow.mark(mob);
-            if (options.glow && mark.showGlow && mark.distance <= options.glowRange) {
-                if (options.glowLimit == 0) MobGlow.allow(mob);
-                else closest.offer(mark, options.glowLimit);
-            }
-        }
-        blights.clear();
         if (options.glow) {
             for (int i = 0; i < Math.min(options.glowLimit, closest.size()); i++) {
                 Mark mark = closest.get(i);
@@ -165,6 +159,20 @@ public final class MobHighlights {
                 if (arrivals > 1) summary += " §7" + I18n.format(KEY+"more",arrivals-1);
                 mc.player.sendMessage(new TextComponentString(I18n.format(KEY+"nearby",summary)));
             }
+        }
+    }
+
+    private void classify(EntityLiving mob, double sq, boolean blight) {
+        boolean rare = options.rare && rare(mob);
+        int tier = options.champion ? MobTraits.tier(mob) : 0;
+        if (!options.matchesTier(tier)) tier = 0;
+        if (!rare && !blight && tier == 0) return;
+        Mark mark = new Mark(mob, rare, tier, blight, Math.sqrt(sq), options, marks.size());
+        marks.add(mark);
+        MobGlow.mark(mob);
+        if (options.glow && mark.showGlow && mark.distance <= options.glowRange) {
+            if (options.glowLimit == 0) MobGlow.allow(mob);
+            else closest.offer(mark, options.glowLimit);
         }
     }
 

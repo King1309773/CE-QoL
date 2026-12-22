@@ -58,12 +58,12 @@ final class SettingsSearch {
         PLAN_BOOKS("ceqol.tools.PLAN", TOOLS, 8, "附魔规划 铁砧 附魔书 合并顺序 enchant plan books"),
         ENCHANT_OFFERS("ceqol.tools.PREVIEW", TOOLS, 8, "附魔预览 附魔台 enchant preview"),
         AUTO_ROLL("ceqol.tools.AUTO", TOOLS, 8, "自动重铸 次数 上限 auto reforge"),
-        CAMERA("ceqol.tools.CAMERA", TOOLS, 8, "灵魂出窍 自由视角 freecam camera"),
+        CAMERA("ceqol.tools.CAMERA", TOOLS, 8, "灵魂出窍 自由视角 受伤自动返回 吸收生命值 低血量保护 低血量阈值 保护提示 freecam camera health damage absorption threshold"),
         QUICK_POINT("ceqol.tools.POINT", TOOLS, 8, "快速添加地图路径点 坐标 标记 传送石碑 xaero waypoint waystones"),
         MOB_HIGHLIGHT("ceqol.tools.mobs", TOOLS, 7, "稀有生物 冠军 星级 紫火 高亮 方框 发光 轮廓 出现提醒 金色书卷龙 宝箱怪 石精灵 海蟒 图书管理员 blight champion rare mob alert boxes glow outline"),
         CONTAINER_GLOW("ceqol.tools.containers", TOOLS, 0, "容器高亮 箱子 描边 已打开 距离 颜色 BluesClient chest container highlight"),
         ANVIL_LEVEL("ceqol.tools.anvil", TOOLS, 1, "铁砧等级 昂贵 费用 经验 40级 DebrisClient anvil cost"),
-        MUTE_SOUNDS("ceqol.tools.sounds", TOOLS, 2, "指定音效静音 声音 铁砧 宙斯盾 DebrisClient mute sound aegis"),
+        MUTE_SOUNDS("ceqol.tools.sounds", TOOLS, 2, "指定音效静音 音量 降低 试听 最近音效 搜索 volume preview 声音 铁砧 宙斯盾 DebrisClient mute sound aegis"),
         SOUND_ENV("ceqol.tools.category.0", TOOLS, 3, "静音 更多音效 雨声 下雨 打雷 雷声 闪电 风声 蟋蟀 虫鸣 蛙鸣 鸟叫 鸟鸣 流水 滴水 瀑布 洞穴 雷暴 岩浆 火焰 "
                 + "rain thunder wind cave insects birds frogs lava fire water mute sounds"),
         SOUND_BASE("ceqol.tools.category.1", TOOLS, 4, "静音 更多音效 活塞 发射器 投掷器 开关门 村民 哼哼 箱子 传送门 矿车 畜牧 牛羊猪鸡 猫叫 狗叫 红石 "
@@ -200,7 +200,10 @@ final class SettingsSearch {
     }
 
     static List<Result> find(List<Result> index, String query) {
-        String normalized = normalizedQuery(query);
+        return findNormalized(index, normalizedQuery(query));
+    }
+
+    static List<Result> findNormalized(List<Result> index, String normalized) {
         List<Result> matches = new ArrayList<>();
         boolean bySource=normalized.startsWith("@");
         String term=bySource?normalized.substring(1).trim():normalized;

@@ -98,7 +98,7 @@ public final class BackupOptions {
     }
 
     public static BackupOptions decode(JsonObject document) throws IOException {
-        return decode(document, 8);
+        return decode(document, 10);
     }
 
     // Validate each legacy schema but leave settings added later out of the restore plan.
@@ -110,18 +110,20 @@ public final class BackupOptions {
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
             }
-            if (version < 8) {
+            if (version < 10) {
                 Map<String,String> migrated = new LinkedHashMap<>(values);
                 Map<String,String> defaults = encodeTools(new ToolSettings());
                 List<Feature> addedFeatures = new ArrayList<>();
                 if (version < 7) Collections.addAll(addedFeatures, Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP);
-                addedFeatures.add(Feature.NETHER_CLEANUP);
+                if (version < 8) addedFeatures.add(Feature.NETHER_CLEANUP);
                 for (Feature feature : addedFeatures) {
                     String key = "features." + feature.key;
                     if (values.containsKey(key)) throw new IOException("Unexpected legacy option "+key);
                     migrated.put(key, Boolean.toString(feature.defaultEnabled));
                 }
                 List<String> added = new ArrayList<>();
+                for (String key : defaults.keySet()) if (key.startsWith("camera.")) added.add(key);
+                if (version < 9) added.add("sounds.volume");
                 if (version == 4) Collections.addAll(added,"mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap");
                 if (version < 6) {
                     added.add("mobs.labelPriority");

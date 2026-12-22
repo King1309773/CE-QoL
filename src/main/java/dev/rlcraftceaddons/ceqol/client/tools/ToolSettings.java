@@ -26,6 +26,9 @@ public final class ToolSettings {
     public static int highlightRange() { return live.range; }
 
     public static int autoLimit() { return live.actions.contains(Action.AUTO) ? live.attempts : 0; }
+    boolean returnOnDamage = true, returnOnAbsorption = true, blockLowHealth = true, guardMessages = true;
+    int healthThreshold = 30;
+    int soundVolume;
     boolean containers, skipOpened = true, anvil, mute, muteAnvil, muteAegis;
     int range = 64, opacity = 30, color = 0xffe48a;
     final Set<String> blocks = new LinkedHashSet<>(Collections.singleton("minecraft:chest"));
@@ -55,6 +58,12 @@ public final class ToolSettings {
         t.rollTargets.clear();
         t.rollTargets.addAll(Arrays.asList(c.get("baubleReforge","targets",DEFAULT_ROLLS).getStringList()));
         t.attempts = c.getInt("attempts","actions",16,1,64,"");
+        t.returnOnDamage = c.get("camera", "returnOnDamage", true).getBoolean();
+        t.returnOnAbsorption = c.get("camera", "returnOnAbsorption", true).getBoolean();
+        t.blockLowHealth = c.get("camera", "blockLowHealth", true).getBoolean();
+        t.guardMessages = c.get("camera", "guardMessages", true).getBoolean();
+        t.healthThreshold = c.getInt("healthThreshold", "camera", 30, 1, 99, "Minimum health percent to detach (must exceed).");
+        t.soundVolume = c.getInt("volume", "sounds", 0, 0, 100, "Matched volume in percent. Zero mutes.");
         t.mute = c.get("sounds", "enabled", false).getBoolean();
         t.muteAnvil = c.get("sounds", "anvil", false).getBoolean();
         t.muteAegis = c.get("sounds", "aegis", false).getBoolean();
@@ -71,6 +80,12 @@ public final class ToolSettings {
         ToolSettings t = new ToolSettings();
         t.containers = containers; t.skipOpened = skipOpened; t.range = range;
         t.opacity = opacity; t.color = color; t.anvil = anvil;
+        t.returnOnDamage = returnOnDamage;
+        t.returnOnAbsorption = returnOnAbsorption;
+        t.blockLowHealth = blockLowHealth;
+        t.guardMessages = guardMessages;
+        t.healthThreshold = healthThreshold;
+        t.soundVolume = soundVolume;
         t.mute = mute; t.muteAnvil = muteAnvil; t.muteAegis = muteAegis;
         t.blocks.clear(); t.blocks.addAll(blocks); t.sounds.addAll(sounds);
         t.presets.addAll(presets);
@@ -113,7 +128,12 @@ public final class ToolSettings {
         return rollLimit == other.rollLimit && rollTargets.equals(other.rollTargets) && actions.equals(other.actions) && attempts == other.attempts
                 && mobs.same(other.mobs) && containers == other.containers && skipOpened == other.skipOpened && range == other.range
                 && opacity == other.opacity && color == other.color && blocks.equals(other.blocks)
-                && anvil == other.anvil && mute == other.mute && muteAegis == other.muteAegis
+                && returnOnDamage == other.returnOnDamage
+                && returnOnAbsorption == other.returnOnAbsorption
+                && blockLowHealth == other.blockLowHealth
+                && guardMessages == other.guardMessages
+                && healthThreshold == other.healthThreshold
+                && anvil == other.anvil && soundVolume == other.soundVolume && mute == other.mute && muteAegis == other.muteAegis
                 && muteAnvil == other.muteAnvil && sounds.equals(other.sounds) && presets.equals(other.presets);
     }
 
@@ -152,6 +172,12 @@ public final class ToolSettings {
         c.get("containers", "color", 0xffe48a).set(color);
         c.get("containers", "blocks", new String[0]).set(blocks.toArray(new String[0]));
         c.get("anvil", "showCost", false).set(anvil);
+        c.get("camera", "returnOnDamage", true).set(returnOnDamage);
+        c.get("camera", "returnOnAbsorption", true).set(returnOnAbsorption);
+        c.get("camera", "blockLowHealth", true).set(blockLowHealth);
+        c.get("camera", "guardMessages", true).set(guardMessages);
+        c.get("camera", "healthThreshold", 30).set(healthThreshold);
+        c.get("sounds", "volume", 0).set(soundVolume);
         c.get("sounds", "enabled", false).set(mute);
         c.get("sounds", "anvil", false).set(muteAnvil);
         c.get("sounds", "aegis", false).set(muteAegis);

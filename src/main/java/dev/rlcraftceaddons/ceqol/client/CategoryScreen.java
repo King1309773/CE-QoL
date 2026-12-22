@@ -55,7 +55,7 @@ final class CategoryScreen extends GuiScreen {
     }
     private static boolean details(Entry e) {
         switch(e) {
-            case CAMERA: case QUICK_POINT: case PLAN_BOOKS: case FISHING_KEY: case ENCHANT_OFFERS: return false;
+            case QUICK_POINT: case PLAN_BOOKS: case FISHING_KEY: case ENCHANT_OFFERS: return false;
             default: return e.feature==null;
         }
     }
@@ -84,9 +84,9 @@ final class CategoryScreen extends GuiScreen {
             if (binding!=null) keys.put(e,binding);
             if (!CategoryDraft.toggle(e)) continue;
             ToolSwitch tool=CategoryDraft.tool(e);
-            String need=tool==null ? FeatureAvailability.missing(e.feature,Loader::isModLoaded) : tool.missing();
+            String need=tool==null ? FeatureAvailability.requirement(e.feature) : tool.missing();
             missing.put(e,need);
-            State state=tool==null ? FeatureAvailability.resolve(e.feature,e.feature.enabled(),draft.saved(e),
+            State state=tool==null ? FeatureAvailability.runtime(e.feature,e.feature.enabled(),draft.saved(e),
                     !need.isEmpty(),remote,chinese,hidden)
                     : !need.isEmpty()?State.MISSING : remote && e==Entry.AUTO_ROLL ? State.SINGLEPLAYER
                     : draft.saved(e)?State.ENABLED:State.DISABLED;
@@ -269,7 +269,7 @@ final class CategoryScreen extends GuiScreen {
                 if (e==Entry.BAUBLE_REFILL && draft.on(e)) lines.add(new Line(tr("baubleRefill.help"),0xFFD073));
             }
             if (owners.containsKey(e) && draft.on(e)) lines.add(new Line(CompatibilityReport.note(e,owners.get(e)),0xFFD073));
-            if (states.get(e)==State.MISSING) lines.add(new Line(tr("state.missing_detail",missing.get(e)),0xBBBBBB));
+            if (!missing.getOrDefault(e,"").isEmpty()) lines.add(new Line(tr(FeatureAvailability.detail(states.get(e)),missing.get(e)),0xBBBBBB));
         }
         mc.displayGuiScreen(new SettingsChangesScreen(this,lines,tr("review.title"),tr("review.count",draft.edits.size()),
                 I18n.format("ceqol.config.save"),tr("review.back"),"",()->{
@@ -325,7 +325,9 @@ final class CategoryScreen extends GuiScreen {
         } else if (b.id>=OPEN) {
             Entry e=Entry.values()[b.id-OPEN];
             Runnable open=()->{
-                if (e.screen==CEQoLConfigScreen.TOOLS) {
+                if (e==Entry.CAMERA) {
+                    mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(this));
+                } else if (e.screen==CEQoLConfigScreen.TOOLS) {
                     mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(this,e.control,CategoryDraft.tool(e)));
                 } else CEQoLConfigScreen.openEntry(this,e.screen,e.control,e.feature);
             };

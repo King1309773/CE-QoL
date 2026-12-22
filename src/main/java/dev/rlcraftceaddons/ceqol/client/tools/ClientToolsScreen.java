@@ -24,7 +24,23 @@ public final class ClientToolsScreen extends GuiScreen {
     private int searchButton=-1;
     private ToolSettings draft = ToolSettings.live.copy();
     private final List<GuiTextField> fields = new ArrayList<>();
-    private final String[] recent = ClientTools.recentSounds();
+    private final String[] history = ClientTools.recentSounds();
+    private String[] recent = history;
+    private String filter = "";
+    private SoundSample sample;
+    private int sampleTicks;
+
+    static String[] matches(String[] history, String query) {
+        String term = query.trim().toLowerCase(Locale.ROOT);
+        if (term.isEmpty()) return history;
+        return Arrays.stream(history).filter(id -> id.contains(term)).toArray(String[]::new);
+    }
+
+    private void stopSample() {
+        if (sample != null) mc.getSoundHandler().stopSound(sample);
+        sample = null;
+        sampleTicks = 0;
+    }
     private int tab, index, x, top, span, row, footer;
     private boolean small, repeat, captured;
     private String message;
@@ -160,10 +176,13 @@ public final class ClientToolsScreen extends GuiScreen {
             button(23, x+third+4, y(1), third, "");
             button(27, x+2*(third+4), y(1), third, tr("more",draft.presets.size()));
             field(pendingList == null ? String.join(", ", draft.sounds) : pendingList, x, y(3), span, 8192);
-            if (recent.length > 0) {
+            button(29,x+span-151,y(0),89,"");
+            if (history.length > 0) {
+                field(filter,x+span/2,y(2),span/2,128);
                 button(24, x, y(4), 18, "<");
-                button(25, x+22, y(4), span-44, "");
-                button(26, x+span-18, y(4), 18, ">");
+                button(25, x+22, y(4), span-94, "");
+                button(26, x+span-68, y(4), 18, ">");
+                button(34,x+span-46,y(4),46,tr("listen"));
             }
         }
         labels();
@@ -238,10 +257,16 @@ public final class ClientToolsScreen extends GuiScreen {
                         : b.id == 45 ? m.blight : b.id == 46 ? m.notify : m.labels);
             } else if (b.id >= 100) {
                 ((ConfigButton)b).toggle(draft.presets.contains(PRESETS[b.id-100]));
+            } else if (b.id == 29) {
+                b.displayString = tr("level",draft.soundVolume);
+            } else if (b.id == 24 || b.id == 26 || b.id == 34) {
+                b.enabled = recent.length >= (b.id == 34 ? 1 : 2);
             } else if (b.id == 25) {
+                b.enabled = recent.length > 0;
+                if (!b.enabled) { b.displayString = tr("noMatch"); continue; }
                 boolean remove = Arrays.asList(fields.get(0).getText().toLowerCase(Locale.ROOT)
                         .split("[,，\\s]+")).contains(recent[index]);
-                b.displayString = (remove ? "- " : "+ ") + recent[index];
+                b.displayString = (index+1)+"/"+recent.length+(remove ? " - " : " + ") + recent[index];
             } else if (b.id >= 20 && b.id <= 23) {
                 boolean on = b.id == 21 ? draft.skipOpened : b.id == 22 ? draft.muteAnvil
                         : b.id == 23 ? draft.muteAegis : tab == 0 ? draft.containers : tab == 1 ? draft.anvil : draft.mute;
@@ -381,6 +406,15 @@ public final class ClientToolsScreen extends GuiScreen {
             case 21: draft.skipOpened = !draft.skipOpened; break;
             case 22: draft.muteAnvil = !draft.muteAnvil; break;
             case 23: draft.muteAegis = !draft.muteAegis; break;
+            case 29:
+                draft.soundVolume = draft.soundVolume >= 100 ? 0 : (draft.soundVolume/10+1)*10;
+                break;
+            case 34:
+                stopSample();
+                sample = new SoundSample(recent[index]);
+                mc.getSoundHandler().playSound(sample);
+                sampleTicks = 50;
+                return;
             case 27:
                 if (accept()) { group = 0; rebuild(); }
                 return;
@@ -439,7 +473,7 @@ public final class ClientToolsScreen extends GuiScreen {
             String hint=tab==4 ? tr("roll.config") : tr(KEYS[tab]+".hint");
             drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,hint,span),width/2,top+25,0xcccccc);
         }
-        if (tab < 3) line(tr(KEYS[tab]+".enable"),x,y(0),span-62,0xffffff);
+        if (tab < 3) line(tr(KEYS[tab]+".enable"),x,y(0),tab==2 ? span-155 : span-62,0xffffff);
         if (performance) {
             line(tr("mobs.styleHint"),x,top+21,span,0xcccccc);
             line(tr("mobs.glowRange"),x,y(3),span-50,0xdddddd);
@@ -464,10 +498,12 @@ public final class ClientToolsScreen extends GuiScreen {
         } else if (tab == 1) {
             drawCenteredString(fontRenderer,tr("example"),width/2,y(2)+5,0x80ff20);
         } else {
-            line(tr("rules"),x,y(2),span,0xdddddd);
-            if (recent.length == 0) line(tr("recent"),x,y(4),span,0xaaaaaa);
+            line(tr("rules"),x,y(2),history.length==0 ? span : span/2-3,0xdddddd);
+            if (history.length == 0) line(tr("recent"),x,y(4),span,0xaaaaaa);
         }
         for (GuiTextField f : fields) f.drawTextBox();
+        if (tab==2 && fields.size()>1 && filter.isEmpty() && !fields.get(1).isFocused())
+            line(tr("filter"),x+span/2+6,y(2),span/2-12,0xaaaaaa);
         String status = status();
         if (!status.isEmpty()) line(status,x,footer-19,span,message == null ? 0xffdf90 : 0xffff80);
         super.drawScreen(mx,my,ticks);
@@ -510,7 +546,9 @@ public final class ClientToolsScreen extends GuiScreen {
         if (id == 21) return ToolTips.content(tr("opened"), tr("tip.opened"), "ceqol");
         if (id == 22) return ToolTips.content(tr("anvilSound"), tr("tip.anvilSound"), "minecraft");
         if (id == 23) return ToolTips.content(tr("aegis"), tr("tip.aegis"), "lycanitesmobs");
-        if (id == 25) return ToolTips.content(recent[index], tr("pick"), recent[index]);
+        if (id == 29) return Collections.singletonList(tr("levelTip"));
+        if (id == 34) return Collections.singletonList(tr("listenTip"));
+        if (id == 25 && recent.length>0) return ToolTips.content(recent[index], tr("pick"), recent[index]);
         if (id == 27) return Collections.singletonList(tr("moreHint"));
         if (id >= 100) return ToolTips.sound(PRESETS[id-100]);
         if (id >= 50 && id < 50+RARES.length) return ToolTips.rare(RARES[id-50]);
@@ -556,12 +594,20 @@ public final class ClientToolsScreen extends GuiScreen {
             return;
         }
         if (key == Keyboard.KEY_ESCAPE) { mc.displayGuiScreen(parent); return; }
-        for (GuiTextField f : fields) if (f.textboxKeyTyped(c,key)) { message = null; labels(); return; }
+        for (GuiTextField f : fields) if (f.textboxKeyTyped(c,key)) {
+            if (tab==2 && fields.size()>1 && f==fields.get(1)) {
+                filter = f.getText();
+                recent = matches(history,filter);
+                index = 0;
+            }
+            message = null; labels(); return;
+        }
         super.keyTyped(c,key);
     }
 
-    @Override public void updateScreen() { for (GuiTextField f : fields) f.updateCursorCounter(); }
+    @Override public void updateScreen() { if (sampleTicks>0 && --sampleTicks==0) stopSample(); for (GuiTextField f : fields) f.updateCursorCounter(); }
     @Override public void onGuiClosed() {
+        stopSample();
         if (captured) Keyboard.enableRepeatEvents(repeat);
         captured = false;
         super.onGuiClosed();

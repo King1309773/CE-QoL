@@ -108,7 +108,7 @@ public final class ClientTools {
         ToolSettings settings = ToolSettings.live;
         if (!settings.mute) return;
         ISound sound = event.getResultSound();
-        if (sound == null) return;
+        if (sound == null || event.getSound() instanceof SoundSample) return;
         ResourceLocation id = sound.getSoundLocation();
         if (id == null) return;
         String full = id.toString();
@@ -119,7 +119,7 @@ public final class ClientTools {
                 if (recent.size() > 24) recent.removeLast();
             }
         }
-        if (settings.muted(full, id.getPath())) event.setResultSound(null);
+        if (settings.muted(full, id.getPath())) event.setResultSound(VolumeSound.scale(sound, settings.soundVolume));
     }
 
     static String[] recentSounds() {

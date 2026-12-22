@@ -17,6 +17,7 @@ final class DetachedView {
     private Entity body;
     private MouseHelper previous, mouse;
     private int perspective;
+    private final CameraGuard guard = new CameraGuard();
 
     boolean active() { return view != null; }
 
@@ -27,6 +28,12 @@ final class DetachedView {
             QuickActions.tell("cameraBusy");
             return;
         }
+        ToolSettings options = ToolSettings.live;
+        if (CameraGuard.low(mc.player.getHealth(), mc.player.getMaxHealth(), options)) {
+            if (options.guardMessages) QuickActions.tell("cameraLow", options.healthThreshold);
+            return;
+        }
+        guard.record(mc.player.getHealth(), mc.player.getAbsorptionAmount(), mc.player.hurtTime);
         body = mc.player;
         view = new EntityOtherPlayerMP(mc.world,new GameProfile(UUID.randomUUID(),"CECamera"));
         view.noClip = true;
@@ -69,6 +76,14 @@ final class DetachedView {
                 || mc.currentScreen!=null || mc.getRenderViewEntity()!=view || mc.mouseHelper!=mouse
                 || !ToolSettings.live.actions.contains(ToolSettings.Action.CAMERA)) {
             stop(mc);
+            return;
+        }
+        ToolSettings options = ToolSettings.live;
+        CameraGuard.Reason reason = guard.check(mc.player.getHealth(), mc.player.getAbsorptionAmount(),
+                mc.player.hurtTime, options);
+        if (reason != null) {
+            stop(mc);
+            if (options.guardMessages) QuickActions.tell(reason == CameraGuard.Reason.DAMAGE ? "cameraHit" : "cameraShield");
             return;
         }
         mc.gameSettings.thirdPersonView=0;

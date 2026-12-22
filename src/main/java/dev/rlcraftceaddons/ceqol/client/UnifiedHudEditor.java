@@ -24,7 +24,8 @@ public final class UnifiedHudEditor extends GuiScreen {
     private static final int FISHING_PANEL = 2;
     private static final String FISHING_PREVIEW = "low_durability";
     private static final int FIRST_PANEL_BUTTON = 3;
-    private static final int GUIDES = 6, AVOID = 7, HELP = 8;
+    private static final int GUIDES = 6, AVOID = 7, HELP = 8, LOCK = 9;
+    private final boolean[] locked = new boolean[PANEL_KEYS.length];
     private static final String[] PANEL_KEYS = {"compact", "analysis", "fishing"};
     private final GuiScreen parent;
     private final HudSettings base=HudSettings.current();
@@ -66,7 +67,8 @@ public final class UnifiedHudEditor extends GuiScreen {
             int toolsY = 38;
             addButton(new ConfigButton(GUIDES, selectorLeft, toolsY, 86, 17, tr("guides")).toggle(guides));
             addButton(new ConfigButton(AVOID, selectorLeft + 90, toolsY, 86, 17, tr("avoid")));
-            addButton(new ConfigButton(HELP, selectorLeft + 180, toolsY, 86, 17, tr("help")));
+            addButton(new ConfigButton(LOCK, selectorLeft + 180, toolsY, 53, 17, tr("lock")));
+            addButton(new ConfigButton(HELP, selectorLeft + 236, toolsY, 30, 17, "?"));
             refreshAreas();
             updatePanelButtons();
         }
@@ -131,7 +133,16 @@ public final class UnifiedHudEditor extends GuiScreen {
         }
     }
 
+    private void toggleLock() {
+        finishDrag();
+        locked[selected] = !locked[selected];
+        notice = tr(locked[selected] ? "locked" : "unlocked");
+        noticeTicks = 40;
+        updatePanelButtons();
+    }
+
     private void avoidOverlap() {
+        if (locked[selected]) return;
         finishDrag();
         refreshAreas();
         HudBounds from = boundsFor(selected);
@@ -164,10 +175,12 @@ public final class UnifiedHudEditor extends GuiScreen {
     }
     private void updatePanelButtons() {
         for (GuiButton button : buttonList) {
+            if (button.id == LOCK) ((ConfigButton)button).toggle(locked[selected]);
+            if (button.id == 2 || button.id == AVOID) button.enabled = !locked[selected];
             int index = button.id - FIRST_PANEL_BUTTON;
             if (index >= 0 && index < PANEL_KEYS.length && button instanceof ConfigButton) {
                 String label = tr("panel." + PANEL_KEYS[index]);
-                button.displayString = label;
+                button.displayString = locked[index] ? "[" + label + "]" : label;
                 ((ConfigButton)button).selected(index == selected);
             }
         }
@@ -205,6 +218,7 @@ public final class UnifiedHudEditor extends GuiScreen {
         }
         for(int i=0;i<PANEL_KEYS.length;i++)if(i!=selected) {
             HudBounds other = boundsFor(i);
+            if (dragging && guides && !isShiftKeyDown()) alignment(selectedBox, other);
             boolean collision = guides && HudAvoidance.overlaps(selectedBox, other);
             overlap |= collision;
             outline(other, collision ? 0xFFFF9669 : 0x77CCCCCC);
@@ -233,7 +247,7 @@ public final class UnifiedHudEditor extends GuiScreen {
     private void drawHelp() {
         int span = Math.min(312, width - 24);
         List<String> lines = new ArrayList<>();
-        for (String line : Arrays.asList(hint, fineHint, historyHint, tr("keys"), tr("explain"), tr("modes"))) {
+        for (String line : Arrays.asList(hint, fineHint, historyHint, tr("keys"), tr("lockHelp"), tr("explain"), tr("modes"))) {
             lines.addAll(fontRenderer.listFormattedStringToWidth(line, span));
         }
         int step = fontRenderer.FONT_HEIGHT + 2;
@@ -246,6 +260,27 @@ public final class UnifiedHudEditor extends GuiScreen {
         }
         drawCenteredString(fontRenderer, tr("dismiss"), width / 2, top + 5, 0xFFFF88);
     }
+    private void alignment(HudBounds a, HudBounds b) {
+        int x=a.getX(), y=a.getY(), u=b.getX(), v=b.getY();
+        int w=a.getWidth(), h=a.getHeight(), bw=b.getWidth(), bh=b.getHeight();
+        int dx=HudSnap.gap(x,w,u,bw), dy=HudSnap.gap(y,h,v,bh);
+        int line=0xBB69E4DA;
+        int col=x==u ? x : x+w==u+bw ? x+w : x+w/2==u+bw/2 ? x+w/2 : -1;
+        int row=y==v ? y : y+h==v+bh ? y+h : y+h/2==v+bh/2 ? y+h/2 : -1;
+        if (col>=0) drawRect(col,Math.min(y,v),col+1,Math.max(y+h,v+bh),line);
+        if (row>=0) drawRect(Math.min(x,u),row,Math.max(x+w,u+bw),row+1,line);
+        if (dx>0 && dy==0 || dy>0 && dx==0) {
+            int cx=dx>0 ? Math.max(x,u)-dx/2 : (Math.max(x,u)+Math.min(x+w,u+bw))/2;
+            int cy=dy>0 ? Math.max(y,v)-dy/2 : (Math.max(y,v)+Math.min(y+h,v+bh))/2;
+            String label=(dx+dy)+" px";
+            int half=fontRenderer.getStringWidth(label)/2+2;
+            cx=Math.max(half,Math.min(width-half,cx));
+            cy=Math.max(71,Math.min(height-38,cy));
+            drawRect(cx-half,cy-2,cx+half,cy+fontRenderer.FONT_HEIGHT+1,0xDD101820);
+            drawCenteredString(fontRenderer,label,cx,cy,0x69E4DA);
+        }
+    }
+
     private void outline(HudBounds b,int color) {
         int x=b.getX()-1,y=b.getY()-1,r=b.getX()+b.getWidth()+1,d=b.getY()+b.getHeight()+1;
         drawRect(x,y,r,y+1,color);drawRect(x,d-1,r,d,color);drawRect(x,y,x+1,d,color);drawRect(r-1,y,r,d,color);
@@ -255,7 +290,7 @@ public final class UnifiedHudEditor extends GuiScreen {
         if (helpOpen) { helpOpen = false; return; }
         for(GuiButton control:buttonList)if(control.mousePressed(mc,x,y)){super.mouseClicked(x,y,button);return;}
         if(!compactWindow && button==0) {
-            for(int which:new int[]{2,0,1})if(boundsFor(which).contains(x,y)) {
+            for(int which:new int[]{2,0,1})if(!locked[which] && boundsFor(which).contains(x,y)) {
                 selectPanel(which);HudBounds bounds=boundsFor(which);dragX=x-bounds.getX();dragY=y-bounds.getY();dragging=true;
                 lastDragX=x;lastDragY=y;
                 session.beginEdit();
@@ -269,7 +304,18 @@ public final class UnifiedHudEditor extends GuiScreen {
         if(closed || !dragging || button!=0 || x==lastDragX && y==lastDragY)return;
         lastDragX=x;lastDragY=y;
         HudBounds current=boundsFor(selected);int left=x-dragX,top=y-dragY;
-        if(!isShiftKeyDown()){left=HudSnap.position(left,current.getWidth(),width);top=HudSnap.position(top,current.getHeight(),height);}
+        if (!isShiftKeyDown()) {
+            int rawX = left, rawY = top;
+            left = HudSnap.screenTarget(rawX,current.getWidth(),width,-1);
+            top = HudSnap.screenTarget(rawY,current.getHeight(),height,-1);
+            for (int i=0; i<PANEL_KEYS.length; i++) if (i!=selected) {
+                HudBounds other = boundsFor(i);
+                left = HudSnap.align(rawX,current.getWidth(),width,left,other.getX(),other.getWidth());
+                top = HudSnap.align(rawY,current.getHeight(),height,top,other.getY(),other.getHeight());
+            }
+            if (left == -1) left = rawX;
+            if (top == -1) top = rawY;
+        }
         if(selected==FISHING_PANEL)session.fishing(session.fishing().moveTo(left,top,width,height,fishingTextWidth(),fontRenderer.FONT_HEIGHT));
         else session.temperature().dragTo(left+dragX,top+dragY,width,height,panelWidth(),panelHeight());
     }
@@ -292,6 +338,7 @@ public final class UnifiedHudEditor extends GuiScreen {
         }
     }
     private void scaleSelected(int wheel) {
+        if (locked[selected]) return;
         finishDrag();
         noticeTicks = 0;
         session.edit(() -> {
@@ -308,6 +355,7 @@ public final class UnifiedHudEditor extends GuiScreen {
         });
     }
     private void resetSelected() {
+        if (locked[selected]) return;
         finishDrag();
         noticeTicks = 0;
         session.edit(() -> {
@@ -316,6 +364,7 @@ public final class UnifiedHudEditor extends GuiScreen {
         });
     }
     private void moveSelected(int dx, int dy) {
+        if (locked[selected]) return;
         finishDrag();
         noticeTicks = 0;
         session.edit(() -> {
@@ -350,6 +399,7 @@ public final class UnifiedHudEditor extends GuiScreen {
                 case Keyboard.KEY_UP: moveSelected(0, -1); return;
                 case Keyboard.KEY_DOWN: moveSelected(0, 1); return;
                 case Keyboard.KEY_R: resetSelected(); return;
+                case Keyboard.KEY_L: if (!Keyboard.isRepeatEvent()) toggleLock(); return;
                 case Keyboard.KEY_G: if (!Keyboard.isRepeatEvent()) toggleGuides(); return;
                 case Keyboard.KEY_A: if (!Keyboard.isRepeatEvent()) avoidOverlap(); return;
                 default: break;
@@ -364,6 +414,7 @@ public final class UnifiedHudEditor extends GuiScreen {
             selectPanel(panelIndex);
             return;
         }
+        if (button.id == LOCK) { toggleLock(); return; }
         if (button.id == GUIDES) { toggleGuides(); return; }
         if (button.id == AVOID) { avoidOverlap(); return; }
         if (button.id == HELP) {

@@ -97,9 +97,9 @@ final class FeatureConfigScreen extends GuiScreen {
         boolean dropsHidden = Loader.isModLoaded("jeresources") && jeresources.config.Settings.hiddenCategories != null
                 && Arrays.asList(jeresources.config.Settings.hiddenCategories).contains("mob");
         for (Feature feature : FEATURES) {
-            String dependency = FeatureAvailability.missing(feature, Loader::isModLoaded);
+            String dependency = FeatureAvailability.requirement(feature);
             dependencies.put(feature, dependency);
-            states.put(feature, FeatureAvailability.resolve(feature, feature.enabled(), saved.contains(feature),
+            states.put(feature, FeatureAvailability.runtime(feature, feature.enabled(), saved.contains(feature),
                     !dependency.isEmpty(), multiplayer, chinese, dropsHidden));
         }
     }
@@ -187,7 +187,7 @@ final class FeatureConfigScreen extends GuiScreen {
         tip.add(tr("defaults", switchLabel(hovered.defaultEnabled)));
         if (state != State.ENABLED && state != State.DISABLED) tip.add(tr("state." + state.key));
         tip.add(tr(timing(hovered)));
-        if (state == State.MISSING) tip.add(tr("state.missing_detail", dependency));
+        if (state == State.MISSING || state == State.INCOMPATIBLE) tip.add(tr(FeatureAvailability.detail(state), dependency));
         if (state == State.JER_HIDDEN) tip.add(tr("state.jer_hidden_detail"));
         if (hovered.restart && hovered.enabled() != stored) {
             tip.add(tr("state.restart_detail", switchLabel(hovered.enabled()), switchLabel(stored)));
@@ -227,7 +227,7 @@ final class FeatureConfigScreen extends GuiScreen {
                     feature.restart ? 0xF2CD8C : 0xBFD3D4));
             String dependency = dependencies.get(feature);
             if (dependency != null && !dependency.isEmpty()) {
-                content.add(new Line(tr("state.missing_detail", dependency), 0xFFC3A0));
+                content.add(new Line(tr(FeatureAvailability.detail(states.get(feature)), dependency), 0xFFC3A0));
             }
         }
         if (count == 0) {

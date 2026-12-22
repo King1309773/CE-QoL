@@ -101,6 +101,7 @@ public class AutoFishHandler {
     public synchronized void onSound(PlaySoundEvent event) {
         if (!autofishenabled) return;
         ISound sound = event.getSound();
+        if (sound instanceof dev.rlcraftceaddons.ceqol.client.tools.SoundSample) return;
         if (sound == null || sound.getSoundLocation() == null
             || !"minecraft:entity.bobber.splash".equals(sound.getSoundLocation().toString())) return;
         Minecraft mc = Minecraft.getMinecraft();

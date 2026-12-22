@@ -11,9 +11,15 @@ import net.minecraftforge.fml.common.ModContainer;
 public final class NetherStructures {
     private NetherStructures() {}
 
+    public static final String SUPPORTED_VERSION = "0.0.6";
+
+    public static boolean supports(String version) {
+        return SUPPORTED_VERSION.equals(version);
+    }
+
     private static boolean enabled() {
         ModContainer nb = Loader.instance().getIndexedModList().get("nb");
-        return nb != null && "0.0.6".equals(nb.getVersion()) && Feature.NETHER_CLEANUP.enabled();
+        return nb != null && supports(nb.getVersion()) && Feature.NETHER_CLEANUP.enabled();
     }
 
     public static WorldServer retain(WorldServer original) {

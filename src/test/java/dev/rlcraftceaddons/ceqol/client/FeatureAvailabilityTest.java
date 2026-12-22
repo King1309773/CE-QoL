@@ -6,6 +6,13 @@ import static dev.rlcraftceaddons.ceqol.client.FeatureAvailability.State.*;
 import static org.junit.Assert.*;
 
 public class FeatureAvailabilityTest {
+    @Test public void netherCleanupRequiresTheExactSupportedRelease() {
+        assertEquals("Unseen’s Nether Backport", FeatureAvailability.netherIssue(null));
+        assertEquals("", FeatureAvailability.netherIssue("0.0.6"));
+        assertEquals("0.0.7 → 0.0.6", FeatureAvailability.netherIssue("0.0.7"));
+        assertFalse(FeatureAvailability.netherIssue("0.0.6-beta").isEmpty());
+    }
+
     @Test public void aimingShortcutUsesTheRecipeBrowserAndVisibleMobCategory() {
         Feature shortcut = Feature.MOB_DROP_LOOKUP_SHORTCUT;
         assertEquals("HEI / JEI", FeatureAvailability.missing(shortcut, id -> false));

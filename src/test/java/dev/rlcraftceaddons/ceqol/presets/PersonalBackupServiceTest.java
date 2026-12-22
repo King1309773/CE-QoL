@@ -507,6 +507,58 @@ public final class PersonalBackupServiceTest {
     private JsonObject options(Path file) throws IOException {
         return PresetJson.decodeObject(Files.readAllBytes(file),6,2097152);
     }
+    private static void dropCamera(JsonObject fields) {
+        for (String field : Arrays.asList("returnOnDamage","returnOnAbsorption","blockLowHealth","guardMessages","healthThreshold"))
+            fields.remove("camera."+field);
+    }
+
+    @Test public void cameraProtectionBacksUpAndV9PreservesCurrentValues() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        for (String key : Arrays.asList("returnOnDamage","returnOnAbsorption","blockLowHealth","guardMessages")) {
+            assertEquals("true",fields.get("camera."+key).getAsString());
+            fields.addProperty("camera."+key,"false");
+        }
+        assertEquals("30",fields.get("camera.healthThreshold").getAsString());
+        fields.addProperty("camera.healthThreshold","55");
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.ApplyPreview plan=service.preview(service.read(file),EnumSet.of(TOOLS));
+        assertEquals(5,plan.changeCount());
+        service.apply(plan);
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        service.undo(service.previewUndo());
+        assertEquals("30",options(service.exportCurrent()).getAsJsonObject("options").get("camera.healthThreshold").getAsString());
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        backup.addProperty("version",9);
+        dropCamera(fields);
+        fields.addProperty("actions.CAMERA","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        assertEquals("55",options(service.exportCurrent()).getAsJsonObject("options").get("camera.healthThreshold").getAsString());
+        service.undo(service.previewUndo());
+        assertEquals("false",options(service.exportCurrent()).getAsJsonObject("options").get("camera.guardMessages").getAsString());
+    }
+
+    @Test public void v8PreservesSoundVolumeDuringRestoreAndUndo() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        fields.addProperty("sounds.volume","30");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(SOUNDS)));
+        backup.addProperty("version",8);
+        dropCamera(fields);
+        fields.remove("sounds.volume");
+        fields.addProperty("sounds.enabled","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(SOUNDS)));
+        assertEquals("30",options(service.exportCurrent()).getAsJsonObject("options").get("sounds.volume").getAsString());
+        service.undo(service.previewUndo());
+        assertEquals("30",options(service.exportCurrent()).getAsJsonObject("options").get("sounds.volume").getAsString());
+    }
+
     @Test public void v7KeepsNetherSettingDuringRestoreAndUndo() throws Exception {
         Path file=service.exportCurrent();
         JsonObject backup=options(file);
@@ -515,6 +567,8 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         backup.addProperty("version",7);
+        dropCamera(fields);
+        fields.remove("sounds.volume");
         fields.remove("features.netherCleanup");
         fields.addProperty("features.carpetCleanup","false");
         Files.write(file,PresetJson.encode(backup));
@@ -538,6 +592,8 @@ public final class PersonalBackupServiceTest {
         backup.addProperty("version",6);
         fields.remove("features.raidsCleanup");
         fields.remove("features.carpetCleanup");
+        dropCamera(fields);
+        fields.remove("sounds.volume");
         fields.remove("features.netherCleanup");
         fields.addProperty("features.warnWither","true");
         Files.write(file,PresetJson.encode(backup));
@@ -551,6 +607,8 @@ public final class PersonalBackupServiceTest {
     private static void dropDisplay(JsonObject fields) {
         fields.remove("features.raidsCleanup");
         fields.remove("features.carpetCleanup");
+        dropCamera(fields);
+        fields.remove("sounds.volume");
         fields.remove("features.netherCleanup");
         fields.remove("mobs.labelPriority");
         for (String type : Arrays.asList("rare","champion","blight"))
@@ -569,7 +627,7 @@ public final class PersonalBackupServiceTest {
     private void legacyHighlightRestore(int schema) throws Exception {
         Path file = service.exportCurrent();
         JsonObject backup = options(file);
-        assertEquals(8, backup.get("version").getAsInt());
+        assertEquals(10, backup.get("version").getAsInt());
         JsonObject fields = backup.getAsJsonObject("options");
         fields.addProperty("mobs.rareBox","false");
         fields.addProperty("mobs.championColor","255");

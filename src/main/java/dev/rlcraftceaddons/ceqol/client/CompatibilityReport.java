@@ -60,8 +60,8 @@ final class CompatibilityReport {
             if(!CategoryDraft.toggle(e))continue;
             ToolSwitch tool=CategoryDraft.tool(e);
             boolean enabled=tool==null?saved.contains(e.feature):tool.enabled();
-            String missing=tool==null?FeatureAvailability.missing(e.feature,Loader::isModLoaded):tool.missing();
-            State state=tool==null ? FeatureAvailability.resolve(e.feature,e.feature.enabled(),enabled,
+            String missing=tool==null?FeatureAvailability.requirement(e.feature):tool.missing();
+            State state=tool==null ? FeatureAvailability.runtime(e.feature,e.feature.enabled(),enabled,
                     !missing.isEmpty(),remote,chinese,hidden)
                     : !missing.isEmpty()?State.MISSING:remote && e==Entry.AUTO_ROLL?State.SINGLEPLAYER
                     : enabled?State.ENABLED:State.DISABLED;
@@ -69,7 +69,7 @@ final class CompatibilityReport {
             boolean pending=tool==null && e.feature.restart && enabled!=e.feature.enabled();
             String info=I18n.format(e.titleKey)+"  ·  "+I18n.format(enabled?"options.on":"options.off");
             if(pending)info+="  ·  "+I18n.format("ceqol.features.state.restart_pending");
-            if(!missing.isEmpty()) info+="  ·  "+I18n.format("ceqol.features.state.missing_detail",missing);
+            if(!missing.isEmpty()) info+="  ·  "+I18n.format("ceqol.features."+FeatureAvailability.detail(state),missing);
             else if(enabled && state!=State.ENABLED && state!=State.RESTART_PENDING)
                 info+="  ·  "+I18n.format("ceqol.features.state."+state.key);
             if(!owner.isEmpty()) info+="  ·  "+details(e,owner,enabled);
