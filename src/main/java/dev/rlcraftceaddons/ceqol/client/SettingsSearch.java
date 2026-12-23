@@ -98,6 +98,7 @@ final class SettingsSearch {
         TOOL_PAGE(TOOLS, "实用工具 tools"),
         FEATURE_PAGE(FEATURES, "功能开关 switches feature settings"),
         COMPAT_PAGE(COMPATIBILITY, "兼容检查 接管 依赖 冲突 重复 compatibility diagnostics"),
+        ITEM_LOCK("ceqol.tools.lock.title", TOOLS, 9, "物品保护锁 上锁 解锁 防误丢 垃圾槽 重铸材料 快捷转移 RS TrashSlot Refined Storage item lock"),
         MOB_PERFORMANCE("ceqol.tools.mobs.performance", TOOLS, 7,
                 "高亮性能 预设 均衡 标签避让 重叠 发光距离 发光数量 分类显示 方框颜色 标签优先级 视野优先 星级优先 glow range limit label overlap performance color priority");
 

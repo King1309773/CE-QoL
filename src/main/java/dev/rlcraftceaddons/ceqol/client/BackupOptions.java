@@ -98,7 +98,7 @@ public final class BackupOptions {
     }
 
     public static BackupOptions decode(JsonObject document) throws IOException {
-        return decode(document, 10);
+        return decode(document, 11);
     }
 
     // Validate each legacy schema but leave settings added later out of the restore plan.
@@ -110,7 +110,7 @@ public final class BackupOptions {
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
             }
-            if (version < 10) {
+            if (version < 11) {
                 Map<String,String> migrated = new LinkedHashMap<>(values);
                 Map<String,String> defaults = encodeTools(new ToolSettings());
                 List<Feature> addedFeatures = new ArrayList<>();
@@ -122,7 +122,7 @@ public final class BackupOptions {
                     migrated.put(key, Boolean.toString(feature.defaultEnabled));
                 }
                 List<String> added = new ArrayList<>();
-                for (String key : defaults.keySet()) if (key.startsWith("camera.")) added.add(key);
+                for (String key : defaults.keySet()) if (key.startsWith("itemlock.") || version < 10 && key.startsWith("camera.")) added.add(key);
                 if (version < 9) added.add("sounds.volume");
                 if (version == 4) Collections.addAll(added,"mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap");
                 if (version < 6) {

@@ -33,7 +33,7 @@ final class FeatureConfigScreen extends GuiScreen {
             Feature.BAUBLE_REFILL, Feature.BAUBLE_REROLL, Feature.SCROLL_TOOLTIPS,
             Feature.WARN_WITHER, Feature.WARN_GORGON, Feature.WARN_ELDER,
             Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP, Feature.NETHER_CLEANUP);
-    private static final int SAVE = 0, CANCEL = 1, PREVIOUS = 2, NEXT = 3, FIRST_FEATURE = 10;
+    private static final int CANCEL = SwitchFooter.BACK, PREVIOUS = 2, NEXT = 3, FIRST_FEATURE = 10;
     private final GuiScreen parent;
     private final Feature searchTarget;
     private boolean revealSearchTarget;
@@ -76,10 +76,7 @@ final class FeatureConfigScreen extends GuiScreen {
             while (page + 1 < pages() && start(page + 1) <= FEATURES.indexOf(searchTarget)) page++;
         }
         page = Math.min(page, pages() - 1);
-        int split = (panelWidth - 6) / 2;
-        addButton(new ConfigButton(SAVE, left, footer, split, 19, tr("review.open")).primary())
-                .enabled = !draft.equals(saved);
-        addButton(new ConfigButton(CANCEL, left + panelWidth - split, footer, split, 19, I18n.format("gui.cancel")));
+        SwitchFooter.add(buttonList, left, footer, panelWidth, 19, !draft.equals(saved), I18n.format("gui.cancel"));
         if (pages() > 1) {
             addButton(new ConfigButton(PREVIOUS, left, height - 53, 26, 16, "<")).enabled = page > 0;
             addButton(new ConfigButton(NEXT, left + panelWidth - 26, height - 53, 26, 16, ">")).enabled = page + 1 < pages();
@@ -213,7 +210,7 @@ final class FeatureConfigScreen extends GuiScreen {
     }
 
     private void review() {
-        EnumSet<Feature> before = config.saved();
+        EnumSet<Feature> before = saved.clone();
         EnumSet<Feature> after = draft.clone();
         List<Line> content = new ArrayList<>();
         int count = 0;
@@ -246,7 +243,7 @@ final class FeatureConfigScreen extends GuiScreen {
                 return;
             }
             feedback = tr("review.stale");
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
             feedback = I18n.format("ceqol.config.save_failed");
         }
         mc.displayGuiScreen(this);
@@ -255,7 +252,8 @@ final class FeatureConfigScreen extends GuiScreen {
     @Override protected void actionPerformed(GuiButton button) {
         if (!button.enabled) return;
         switch (button.id) {
-            case SAVE: review(); break;
+            case SwitchFooter.REVIEW: review(); break;
+            case SwitchFooter.SAVE: confirm(saved.clone(), draft.clone()); break;
             case CANCEL: mc.displayGuiScreen(parent); break;
             case PREVIOUS: turn(-1); break;
             case NEXT: turn(1); break;

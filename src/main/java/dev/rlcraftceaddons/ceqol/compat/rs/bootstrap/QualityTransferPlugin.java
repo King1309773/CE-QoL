@@ -27,7 +27,8 @@ public final class QualityTransferPlugin implements IFMLLoadingPlugin {
         return new String[]{TransferTransformer.class.getName(), FreeCamCullingTransformer.class.getName(),
                 ImeTextFieldTransformer.class.getName(), MobGlowTransformer.class.getName(),
                 "dev.rlcraftceaddons.ceqol.compat.memory.bootstrap.NetherStructureTransformer",
-                "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ClientExtrasTransformer"};
+                "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ClientExtrasTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ItemLockTransformer"};
     }
 
     @Override

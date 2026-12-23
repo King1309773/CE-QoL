@@ -23,7 +23,7 @@ import static dev.rlcraftceaddons.ceqol.client.ConfigButton.fit;
 
 /** One menu for a category or a list of favorites. No mod discovery or file reads in drawScreen. */
 final class CategoryScreen extends GuiScreen {
-    private static final int REVIEW=0, BACK=1, PREV=2, NEXT=3, FILTER=4, RESET=5;
+    private static final int BACK=SwitchFooter.BACK, PREV=2, NEXT=3, FILTER=4, RESET=5;
     private static final int SWITCH=10, TOOL=60, PIN=200, OPEN=400, KEY=600;
     private final GuiScreen parent;
     private final Category category;
@@ -65,6 +65,7 @@ final class CategoryScreen extends GuiScreen {
         switch (e) {
             case MOB_DROP_SHORTCUT: key="key.ceqol.mob_drops"; break;
             case CONTAINER_GLOW: key="ceqol.tools.key"; break;
+            case ITEM_LOCK: key="ceqol.tools.lock.key"; break;
             case CAMERA: case QUICK_POINT: case PLAN_BOOKS: key=e.titleKey; break;
             default: return null;
         }
@@ -169,10 +170,10 @@ final class CategoryScreen extends GuiScreen {
             button(PREV,left,footer-24,25,"<").enabled=page>0;
             button(NEXT,left+span-25,footer-24,25,">").enabled=page+1<pages();
         }
-        int half=(span-4)/2;
-        if (hasSwitches) button(REVIEW,left,footer,half,tr("review.open")).primary().enabled=!draft.edits.isEmpty();
-        button(BACK,hasSwitches?left+span-half:left,footer,hasSwitches?half:span,
-                I18n.format(draft.edits.isEmpty()?"gui.back":"gui.cancel"));
+        if (hasSwitches) {
+            SwitchFooter.add(buttonList,left,footer,span,18,!draft.edits.isEmpty(),
+                    I18n.format(draft.edits.isEmpty()?"gui.back":"gui.cancel"));
+        } else button(BACK,left,footer,span,I18n.format("gui.back"));
     }
     private String status(Entry e) {
         if (draft.edits.containsKey(e)) return tr("pending");
@@ -272,13 +273,14 @@ final class CategoryScreen extends GuiScreen {
             if (!missing.getOrDefault(e,"").isEmpty()) lines.add(new Line(tr(FeatureAvailability.detail(states.get(e)),missing.get(e)),0xBBBBBB));
         }
         mc.displayGuiScreen(new SettingsChangesScreen(this,lines,tr("review.title"),tr("review.count",draft.edits.size()),
-                I18n.format("ceqol.config.save"),tr("review.back"),"",()->{
-                    try {
-                        if (draft.save(FeatureConfig.get())) { then.run(); return; }
-                        feedback=tr("review.stale");
-                    } catch (IOException | RuntimeException ex) { feedback=I18n.format("ceqol.config.save_failed"); }
-                    mc.displayGuiScreen(this);
-                }));
+                I18n.format("ceqol.config.save"),tr("review.back"),"",()->save(then)));
+    }
+    private void save(Runnable then) {
+        try {
+            if (draft.save(FeatureConfig.get())) { then.run(); return; }
+            feedback=tr("review.stale");
+        } catch (IOException | RuntimeException ex) { feedback=I18n.format("ceqol.config.save_failed"); }
+        mc.displayGuiScreen(this);
     }
     @Override protected void mouseClicked(int x,int y,int button) throws IOException {
         if(!small && button==0 && y>=top) {
@@ -312,7 +314,8 @@ final class CategoryScreen extends GuiScreen {
         feedback="";
         switch (b.id) {
             case BACK: leave(); return;
-            case REVIEW: review(this::leave); return;
+            case SwitchFooter.REVIEW: review(this::leave); return;
+            case SwitchFooter.SAVE: save(this::leave); return;
             case PREV: turn(-1); return;
             case NEXT: turn(1); return;
             case RESET: draft.defaults(category); refreshList(); build(); return;
@@ -325,7 +328,9 @@ final class CategoryScreen extends GuiScreen {
         } else if (b.id>=OPEN) {
             Entry e=Entry.values()[b.id-OPEN];
             Runnable open=()->{
-                if (e==Entry.CAMERA) {
+                if (e==Entry.ITEM_LOCK) {
+                    mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.LockSettingsScreen(this));
+                } else if (e==Entry.CAMERA) {
                     mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(this));
                 } else if (e.screen==CEQoLConfigScreen.TOOLS) {
                     mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(this,e.control,CategoryDraft.tool(e)));

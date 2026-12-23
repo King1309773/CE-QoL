@@ -15,7 +15,8 @@ public enum ToolSwitch {
     BLIGHT(t -> t.mobs.blight, (t,on) -> t.mobs.blight=on, "mobs.tip45"),
     AUTO_ROLL(ToolSettings.Action.AUTO), PLAN_BOOKS(ToolSettings.Action.PLAN),
     ENCHANT_OFFERS(ToolSettings.Action.PREVIEW), CAMERA(ToolSettings.Action.CAMERA),
-    QUICK_POINT(ToolSettings.Action.POINT);
+    QUICK_POINT(ToolSettings.Action.POINT),
+    ITEM_LOCK(t->t.locks.contains(ToolSettings.Lock.ENABLED),(t,on)->t.lock(ToolSettings.Lock.ENABLED,on),"lock.help");
 
     final Predicate<ToolSettings> get;
     final BiConsumer<ToolSettings,Boolean> set;

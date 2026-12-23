@@ -28,6 +28,15 @@ public final class ToolSettings {
     public static int autoLimit() { return live.actions.contains(Action.AUTO) ? live.attempts : 0; }
     boolean returnOnDamage = true, returnOnAbsorption = true, blockLowHealth = true, guardMessages = true;
     int healthThreshold = 30;
+    enum Lock {
+        ENABLED(false), DROP(true), STACK(true), OUTSIDE(true), TRASH(true), MATERIAL(true),
+        QUICK(false), NETWORK(false), ICON(true), NOTIFY(true);
+        final boolean initial;
+        Lock(boolean initial) { this.initial=initial; }
+    }
+    final EnumSet<Lock> locks=EnumSet.noneOf(Lock.class);
+    { for (Lock key:Lock.values()) if (key.initial) locks.add(key); }
+    void lock(Lock key,boolean enabled) { if(enabled) locks.add(key); else locks.remove(key); }
     int soundVolume;
     boolean containers, skipOpened = true, anvil, mute, muteAnvil, muteAegis;
     int range = 64, opacity = 30, color = 0xffe48a;
@@ -63,6 +72,7 @@ public final class ToolSettings {
         t.blockLowHealth = c.get("camera", "blockLowHealth", true).getBoolean();
         t.guardMessages = c.get("camera", "guardMessages", true).getBoolean();
         t.healthThreshold = c.getInt("healthThreshold", "camera", 30, 1, 99, "Minimum health percent to detach (must exceed).");
+        for (Lock key:Lock.values()) t.lock(key,c.get("itemlock",key.name(),key.initial).getBoolean());
         t.soundVolume = c.getInt("volume", "sounds", 0, 0, 100, "Matched volume in percent. Zero mutes.");
         t.mute = c.get("sounds", "enabled", false).getBoolean();
         t.muteAnvil = c.get("sounds", "anvil", false).getBoolean();
@@ -85,6 +95,8 @@ public final class ToolSettings {
         t.blockLowHealth = blockLowHealth;
         t.guardMessages = guardMessages;
         t.healthThreshold = healthThreshold;
+        t.locks.clear();
+        t.locks.addAll(locks);
         t.soundVolume = soundVolume;
         t.mute = mute; t.muteAnvil = muteAnvil; t.muteAegis = muteAegis;
         t.blocks.clear(); t.blocks.addAll(blocks); t.sounds.addAll(sounds);
@@ -133,7 +145,7 @@ public final class ToolSettings {
                 && blockLowHealth == other.blockLowHealth
                 && guardMessages == other.guardMessages
                 && healthThreshold == other.healthThreshold
-                && anvil == other.anvil && soundVolume == other.soundVolume && mute == other.mute && muteAegis == other.muteAegis
+                && anvil == other.anvil && locks.equals(other.locks) && soundVolume == other.soundVolume && mute == other.mute && muteAegis == other.muteAegis
                 && muteAnvil == other.muteAnvil && sounds.equals(other.sounds) && presets.equals(other.presets);
     }
 
@@ -177,6 +189,7 @@ public final class ToolSettings {
         c.get("camera", "blockLowHealth", true).set(blockLowHealth);
         c.get("camera", "guardMessages", true).set(guardMessages);
         c.get("camera", "healthThreshold", 30).set(healthThreshold);
+        for (Lock key:Lock.values()) c.get("itemlock",key.name(),key.initial).set(locks.contains(key));
         c.get("sounds", "volume", 0).set(soundVolume);
         c.get("sounds", "enabled", false).set(mute);
         c.get("sounds", "anvil", false).set(muteAnvil);

@@ -26,6 +26,7 @@ public final class ClientTools {
 
     public static void register() {
         MinecraftForge.EVENT_BUS.register(new ClientTools());
+        ItemLocks.register();
         MinecraftForge.EVENT_BUS.register(new ContainerHighlights());
         MinecraftForge.EVENT_BUS.register(new MobHighlights());
         MinecraftForge.EVENT_BUS.register(new QuickActions());

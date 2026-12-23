@@ -255,6 +255,8 @@ public final class CEQoLConfigScreen extends GuiScreen {
                     Result result = results.get(button.id - FIRST_RESULT);
                     SettingsSearch.Entry entry = result.entry;
                     if (entry.feature != null) mc.displayGuiScreen(new CategoryScreen(this,Category.of(entry),entry));
+                    else if (entry==SettingsSearch.Entry.ITEM_LOCK)
+                        mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.LockSettingsScreen(this));
                     else if (entry==SettingsSearch.Entry.CAMERA)
                         mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(this));
                     else if (entry.screen==TOOLS && entry.toolButton()>=0)

@@ -395,6 +395,7 @@ final class PersonalBackupScreen extends GuiScreen {
     }
 
     private static String optionName(String key) {
+        if(key.startsWith("itemlock."))return I18n.format("ceqol.tools.lock."+key.substring(9));
         if(key.startsWith("features."))return I18n.format("ceqol."+key);
         if(I18n.hasKey("ceqolbackup.option."+key))return tr("option."+key);
         String tool=key.startsWith("actions.")?key.substring(8):key;

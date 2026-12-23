@@ -507,7 +507,32 @@ public final class PersonalBackupServiceTest {
     private JsonObject options(Path file) throws IOException {
         return PresetJson.decodeObject(Files.readAllBytes(file),6,2097152);
     }
+    private static void dropLocks(JsonObject fields) {
+        fields.entrySet().removeIf(entry -> entry.getKey().startsWith("itemlock."));
+    }
+
+    @Test public void lockOptionsSurviveLegacyRestoreAndUndo() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file);
+        JsonObject fields=backup.getAsJsonObject("options");
+        assertEquals("false",fields.get("itemlock.ENABLED").getAsString());
+        fields.addProperty("itemlock.ENABLED","true");
+        fields.addProperty("itemlock.TRASH","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        dropLocks(fields);
+        backup.addProperty("version",10);
+        fields.addProperty("camera.healthThreshold","56");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        assertEquals("true",options(service.exportCurrent()).getAsJsonObject("options").get("itemlock.ENABLED").getAsString());
+        service.undo(service.previewUndo());
+        assertEquals("false",options(service.exportCurrent()).getAsJsonObject("options").get("itemlock.TRASH").getAsString());
+    }
+
     private static void dropCamera(JsonObject fields) {
+        dropLocks(fields);
         for (String field : Arrays.asList("returnOnDamage","returnOnAbsorption","blockLowHealth","guardMessages","healthThreshold"))
             fields.remove("camera."+field);
     }
@@ -627,7 +652,7 @@ public final class PersonalBackupServiceTest {
     private void legacyHighlightRestore(int schema) throws Exception {
         Path file = service.exportCurrent();
         JsonObject backup = options(file);
-        assertEquals(10, backup.get("version").getAsInt());
+        assertEquals(11, backup.get("version").getAsInt());
         JsonObject fields = backup.getAsJsonObject("options");
         fields.addProperty("mobs.rareBox","false");
         fields.addProperty("mobs.championColor","255");

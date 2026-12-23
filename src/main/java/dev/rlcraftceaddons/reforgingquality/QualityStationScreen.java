@@ -201,6 +201,7 @@ public final class QualityStationScreen extends GuiReforgingStation {
     private void reforge() throws IOException {
         if (!button.enabled || protection.waiting()) return;
         ItemStack material = inventorySlots.getSlot(1).getStack();
+        if (dev.rlcraftceaddons.ceqol.client.tools.ItemLocks.material(material)) return;
         if ((canProtectTarget() || autoButton!=null) && !protection.beginRequest(material)) return;
         if (canShowTargetNotice()) {
             ItemStack equipment = inventorySlots.getSlot(0).getStack();
