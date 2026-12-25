@@ -79,6 +79,8 @@ final class CompatibilityReport {
             else if(enabled)on.add(new Line(info,0xA5E7AF));
             else off.add(new Line(info,0xAAAAAA));
         }
+        for(String warning:dev.rlcraftceaddons.ceqol.client.tools.ToolSettings.dropWarnings())
+            issues.add(new Line(warning,0xFFD073));
         List<Line> lines=new ArrayList<>(issues);
         lines.addAll(others);lines.addAll(on);lines.addAll(off);
         return new SettingsChangesScreen(parent,lines,I18n.format("ceqol.config.home.entry.21"),

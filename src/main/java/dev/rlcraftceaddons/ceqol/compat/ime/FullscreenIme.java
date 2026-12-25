@@ -43,6 +43,7 @@ public final class FullscreenIme {
     }
 
     public static void observeTextField(GuiTextField field) {
+        dev.rlcraftceaddons.ceqol.client.tools.ItemLocks.observe(field);
         FullscreenIme observer = instance;
         if (observer != null && observer.screen != null && field.isFocused() && field.getVisible()) {
             observer.drawnField = field;

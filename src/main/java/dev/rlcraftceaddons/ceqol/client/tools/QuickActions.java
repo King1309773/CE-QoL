@@ -45,7 +45,7 @@ public final class QuickActions {
     static String tr(String key,Object... args) { return I18n.format("ceqol.tools."+key,args); }
     static void tell(String key,Object... args) {
         Minecraft mc=Minecraft.getMinecraft();
-        if (mc.player!=null) mc.player.sendStatusMessage(new TextComponentString(tr(key,args)),true);
+        if (mc.player!=null) ClientNotices.show(mc.player,"tools",tr(key,args),false);
     }
 
     @SubscribeEvent public void keyboard(InputEvent.KeyInputEvent event) { poll(); }

@@ -9,6 +9,8 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.*;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.item.ItemStack;
 import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -22,8 +24,11 @@ import static dev.rlcraftceaddons.ceqol.client.tools.MobOptions.Rare;
 /** Client-side only. Never writes glowing flags, scoreboard teams or entity data. */
 public final class MobHighlights {
     private static final String KEY = "ceqol.tools.mobs.";
+    private final DropHighlights drops=new DropHighlights();
+    private boolean boxesEnabled,labelsEnabled;
     private final MobSightings sightings = new MobSightings();
     private final List<Mark> marks = new ArrayList<>();
+    private double[] distances=new double[32];
     private final List<EntityLiving> nearby = new ArrayList<>();
     private final Set<EntityLiving> blights = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<ResourceLocation> rareIds=new HashSet<>();
@@ -51,7 +56,7 @@ public final class MobHighlights {
             return byDistance!=0 ? byDistance : Integer.compare(order,other.order);
         }
 
-        final EntityLiving mob;
+        final Entity mob;
         final int color;
         final double distance;
         final boolean rare,blight;
@@ -78,7 +83,21 @@ public final class MobHighlights {
             this.rare=rare;this.stars=stars;this.blight=blight;
         }
 
+        Mark(EntityItem item,boolean locked,double distance,DropOptions o,int order) {
+            mob=item; this.distance=distance; this.order=order;
+            rare=blight=tagRare=tagBlight=false;
+            stars=tagStars=0;
+            priority=locked?-100:0;
+            color=o.on(DropOptions.Flag.BOX)?(locked?0xff6050:0xffce46):-1;
+            showLabel=o.on(DropOptions.Flag.LABEL);
+            showGlow=o.on(DropOptions.Flag.GLOW);
+        }
+
         String label() {
+            if(text==null && mob instanceof EntityItem) {
+                ItemStack s=((EntityItem)mob).getItem();
+                text=(priority==-100?"§c":"§6")+s.getDisplayName()+" §f×"+s.getCount()+" §7"+Math.round(distance)+"m";
+            }
             if (text==null) text=format(tagRare,tagStars,tagBlight);
             return text;
         }
@@ -100,9 +119,14 @@ public final class MobHighlights {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
         MobOptions current = ToolSettings.live.mobs;
-        World next = current.active() && mc.player != null ? mc.world : null;
+        DropOptions loot=ToolSettings.live.drops;
+        boolean items=loot.active(), creatures=current.active();
+        World next = (items || creatures) && mc.player != null ? mc.world : null;
         if (world != next || options != current) {
             if (world != next) sightings.clear();
+            drops.reset(world!=next);
+            boxesEnabled=creatures && current.boxes || items && loot.on(DropOptions.Flag.BOX);
+            labelsEnabled=creatures && current.labels || items && loot.on(DropOptions.Flag.LABEL);
             world = next;
             options = current;
             MobGlow.reset(options);
@@ -118,13 +142,19 @@ public final class MobHighlights {
         MobGlow.reset(options);
         marks.clear();
         closest.clear();
-        sightings.expire(tick);
+        if(tick%100==1) sightings.expire(tick);
+        if(items) drops.begin(tick,loot);
         // The marker can appear after its owner, or anywhere in the loaded list.
         boolean checkBlight=options.blight && MobTraits.blights();
         double rangeSq = options.range * options.range;
         try {
             for (Entity e : world.loadedEntityList) {
                 if (e.isDead) continue;
+                if (e instanceof EntityItem) {
+                    if(items) drops.visit((EntityItem)e,mc.player.getDistanceSq(e));
+                    continue;
+                }
+                if(!creatures) continue;
                 if (checkBlight) {
                     EntityLiving parent = MobTraits.blightParent(e);
                     if (parent != null) blights.add(parent);
@@ -132,11 +162,19 @@ public final class MobHighlights {
                 if (!(e instanceof EntityLiving) || !e.isEntityAlive()) continue;
                 double sq = mc.player.getDistanceSq(e);
                 if (sq > rangeSq) continue;
-                if (checkBlight) nearby.add((EntityLiving)e);
+                if (checkBlight) {
+                    int index=nearby.size();
+                    if(index==distances.length) distances=Arrays.copyOf(distances,index*2);
+                    distances[index]=sq;
+                    nearby.add((EntityLiving)e);
+                }
                 else classify((EntityLiving)e, sq, false);
             }
             // Markers can follow their owners. Revisit only in-range living candidates, in list order.
-            for (EntityLiving mob : nearby) classify(mob, mc.player.getDistanceSq(mob), blights.contains(mob));
+            for(int i=0;i<nearby.size();i++) {
+                EntityLiving mob=nearby.get(i);
+                classify(mob,distances[i],blights.contains(mob));
+            }
         } finally {
             nearby.clear();
             blights.clear();
@@ -147,7 +185,7 @@ public final class MobHighlights {
                 MobGlow.allow(mark.mob);
             }
         }
-        if (options.notify) {
+        if (options.notify && creatures) {
             Mark nearest=null;
             int arrivals=0;
             for (Mark mark : marks) if (sightings.first(mark.mob.getUniqueID(), tick)) {
@@ -157,9 +195,10 @@ public final class MobHighlights {
             if (nearest!=null) {
                 String summary = nearest.arrival();
                 if (arrivals > 1) summary += " §7" + I18n.format(KEY+"more",arrivals-1);
-                mc.player.sendMessage(new TextComponentString(I18n.format(KEY+"nearby",summary)));
+                ClientNotices.chat(mc.player,new TextComponentString(I18n.format(KEY+"nearby",summary)));
             }
         }
+        if(items) drops.finish(mc,marks);
     }
 
     private void classify(EntityLiving mob, double sq, boolean blight) {
@@ -187,24 +226,24 @@ public final class MobHighlights {
 
     @SubscribeEvent
     public void render(RenderWorldLastEvent event) {
-        if (marks.isEmpty() || options != ToolSettings.live.mobs || (!options.boxes && !options.labels)) return;
+        if (marks.isEmpty() || options != ToolSettings.live.mobs || (!boxesEnabled && !labelsEnabled)) return;
         Minecraft mc = Minecraft.getMinecraft();
         Entity eye = mc.getRenderViewEntity();
         if (world != mc.world || eye == null || mc.gameSettings.hideGUI) return;
         float partial = event.getPartialTicks();
-        if (options.boxes) OutlineBatch.draw(eye,partial,batch -> {
+        if (boxesEnabled) OutlineBatch.draw(eye,partial,batch -> {
             for (Mark mark : marks) {
                 Entity e=mark.mob;
                 mark.box=null;
                 if (mark.color<0 || !alive(e)) continue;
-                mark.box=e.getEntityBoundingBox().grow(.04).offset(
+                mark.box=e.getEntityBoundingBox().grow(e instanceof EntityItem?.10:.04).offset(
                         (e.lastTickPosX-e.posX)*(1-partial), (e.lastTickPosY-e.posY)*(1-partial),
                         (e.lastTickPosZ-e.posZ)*(1-partial));
                 batch.box(mark.box,mark.color,.85f);
             }
         });
         drawnLabels=0;
-        if (options.labels) drawLabels(mc, eye, partial);
+        if (labelsEnabled) drawLabels(mc, eye, partial);
     }
 
     private boolean alive(Entity e) {
@@ -240,7 +279,7 @@ public final class MobHighlights {
                 double dx=mark.dx, dy=mark.dy, dz=mark.dz;
                 String text = mark.label();
                 if (mark.textWidth < 0) mark.textWidth = mc.fontRenderer.getStringWidth(text);
-                if (options.avoidOverlap && !layout.accept(dx, dy, dz, scale, mark.textWidth, mc.fontRenderer.FONT_HEIGHT))
+                if ((options.avoidOverlap || ToolSettings.live.drops.on(DropOptions.Flag.ENABLED)) && !layout.accept(dx, dy, dz, scale, mark.textWidth, mc.fontRenderer.FONT_HEIGHT))
                     continue;
                 drawnLabels++;
                 GlStateManager.pushMatrix();

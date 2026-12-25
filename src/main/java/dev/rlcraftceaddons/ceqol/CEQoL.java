@@ -25,7 +25,7 @@ import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 
 /** The CE QoL features retain their existing resources and settings. */
-@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.6.11",
+@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.6.14",
         acceptedMinecraftVersions = "[1.12.2]", clientSideOnly = true,
         acceptableRemoteVersions = "*",
         dependencies = "required-after:simpledifficulty@[0.3.9,0.4);required-after:qualitytools@[1.0.7_for_1.12.2];after:appleskin;after:controlling",
@@ -69,18 +69,34 @@ public final class CEQoL {
         }
     }
 
+    private static long step(String feature,long start) {
+        long now=System.nanoTime();
+        org.apache.logging.log4j.LogManager.getLogger("CE QoL").debug("Init {} took {} us",feature,(now-start)/1000);
+        return System.nanoTime();
+    }
+
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         if (!event.getSide().isClient()) return;
+        long start=System.nanoTime();
         new ReforgingQuality().init(event);
+        start=step("reforge",start);
         new VisualControls().init(event);
+        start=step("controls",start);
         new SDTemperatureHud().initialize(event);
+        start=step("temperature",start);
         MobDropLookupShortcut.register();
+        start=step("drops",start);
         FreeCamCullingCamera.register();
+        start=step("camera",start);
         FullscreenIme.register();
+        start=step("ime",start);
         AutoFishModule.initialize();
+        start=step("fishing",start);
         ClientTools.register();
+        start=step("tools",start);
         cleanup.register();
+        step("cleanup",start);
         if (Feature.CHINESE_TRANSLATIONS.enabled()) FirstAidHeadLabel.register();
     }
 

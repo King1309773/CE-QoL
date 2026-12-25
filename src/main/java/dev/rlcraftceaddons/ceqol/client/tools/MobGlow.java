@@ -11,9 +11,12 @@ import net.minecraftforge.fml.common.ObfuscationReflectionHelper;
 public final class MobGlow {
     private static final Set<Entity> targets = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Set<Entity> allowed = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Set<Entity> items = Collections.newSetFromMap(new IdentityHashMap<>());
+    static void item(Entity e) { items.add(e); }
     private static MobOptions current;
 
     static void reset(MobOptions options) {
+        items.clear();
         targets.clear();
         allowed.clear();
         current = options;
@@ -25,6 +28,11 @@ public final class MobGlow {
 
     public static boolean visible(Entity mob) {
         boolean original = mob.isGlowing();
+        if (!items.isEmpty() && items.contains(mob)) {
+            Minecraft mc=Minecraft.getMinecraft();
+            return original || current==ToolSettings.live.mobs && mob.world==mc.world
+                    && mob.isEntityAlive() && !mc.gameSettings.hideGUI;
+        }
         if (!targets.contains(mob) || current != ToolSettings.live.mobs || !mob.isEntityAlive()) return original;
         Minecraft mc = Minecraft.getMinecraft();
         if (mob.world != mc.world) return original;

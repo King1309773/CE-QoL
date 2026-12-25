@@ -21,7 +21,7 @@ param(
     [switch]$CheckBackupOnboarding,
     [switch]$CheckFreeCam,
     [switch]$CheckMobHighlights,
-    [ValidateSet('memory','control','frames','parts','soak','soak-control','focus')][string]$ProfileHighlights,
+    [ValidateSet('memory','control','frames','parts','soak','soak-control','focus','drops')][string]$ProfileHighlights,
     [switch]$CleanProfile,
     [switch]$ScanBench,
     [switch]$CompareScans,
@@ -136,7 +136,7 @@ if ($CompareScans) {
 }
 & (Join-Path $Java8Home 'bin/javac.exe') -encoding UTF-8 -cp $cp -d $classes `
     (Join-Path $PSScriptRoot 'DropsSmoke.java') (Join-Path $PSScriptRoot 'SharedSettingsSmoke.java') `
-    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ScanBench.java') (Join-Path $repo 'verification/performance/HighlightBench.java') (Join-Path $repo 'verification/performance/HighlightFrames.java') (Join-Path $repo 'verification/performance/HighlightParts.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java') (Join-Path $PSScriptRoot 'HelpersSmoke.java')
+    (Join-Path $PSScriptRoot 'FreeCamSmoke.java') (Join-Path $PSScriptRoot 'MobHighlightsSmoke.java') (Join-Path $PSScriptRoot 'ScanBench.java') (Join-Path $repo 'verification/performance/HighlightBench.java') (Join-Path $repo 'verification/performance/ImportantDropBench.java') (Join-Path $repo 'verification/performance/HighlightFrames.java') (Join-Path $repo 'verification/performance/HighlightParts.java') (Join-Path $PSScriptRoot 'ActionsSmoke.java') (Join-Path $PSScriptRoot 'HelpersSmoke.java')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & (Join-Path $Java8Home 'bin/jar.exe') cf $devJar -C $classes .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -209,7 +209,7 @@ if ($ProfileHighlights) {
     @('features {'," B:warnWither=$warnings"," B:warnGorgon=$warnings"," B:warnElder=$warnings",'}') | Set-Content -LiteralPath "$game/config/ceqol-features.cfg" -Encoding ascii
     $opts=Join-Path $game 'options.txt'
     $lines=[IO.File]::ReadAllLines($opts) | Where-Object {$_ -notmatch '^(renderDistance|enableVsync|maxFps|pauseOnLostFocus|fullscreen|soundCategory_master):'}
-    [IO.File]::WriteAllLines($opts, [string[]]($lines+@('renderDistance:6',$(if($ProfileHighlights -like 'soak*' -or $ProfileHighlights -eq 'focus'){'maxFps:40'}else{'maxFps:260'}),'enableVsync:false','pauseOnLostFocus:false','fullscreen:false','soundCategory_master:0.0')),[Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllLines($opts, [string[]]($lines+@('renderDistance:6',$(if($ProfileHighlights -like 'soak*' -or $ProfileHighlights -in @('focus','drops')){'maxFps:40'}else{'maxFps:260'}),'enableVsync:false','pauseOnLostFocus:false','fullscreen:false','soundCategory_master:0.0')),[Text.UTF8Encoding]::new($false))
 }
 if ($CheckMobHighlights) {
     $launch = @('-Ddrops.checkMobHighlights=true') + $launch

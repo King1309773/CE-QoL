@@ -88,6 +88,10 @@ public final class ScriptedDropPlugin implements IModPlugin {
             return;
         }
         populated = new WeakReference<>(registry);
+        // A reload can remove all supplemental rows. Release old preview entities even then.
+        pagesByCapacity.clear();
+        visiblePages = Collections.emptyList();
+        visibleCapacity = 0;
 
         lootTableDrops = Collections.emptyMap();
         if (Feature.LOOT_TABLE_DROPS.enabled() && Loader.isModLoaded("loottweaker")) {
@@ -108,9 +112,6 @@ public final class ScriptedDropPlugin implements IModPlugin {
                 ? Collections.emptyMap() : LycanitesNativeDrops.read();
         installShortcut(runtime);
         if (nativeDrops.isEmpty() && lootTableDrops.isEmpty() && !scriptedDropsEnabled()) return;
-        pagesByCapacity.clear();
-        visiblePages = Collections.emptyList();
-        visibleCapacity = 0;
         updatePages(registry);
         prepareFirstLayout(registry);
         if (configListener != this) {

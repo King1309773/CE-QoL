@@ -508,7 +508,7 @@ public final class PersonalBackupServiceTest {
         return PresetJson.decodeObject(Files.readAllBytes(file),6,2097152);
     }
     private static void dropLocks(JsonObject fields) {
-        fields.entrySet().removeIf(entry -> entry.getKey().startsWith("itemlock."));
+        fields.entrySet().removeIf(entry -> entry.getKey().startsWith("itemlock.") || entry.getKey().startsWith("drops."));
     }
 
     @Test public void lockOptionsSurviveLegacyRestoreAndUndo() throws Exception {
@@ -529,6 +529,26 @@ public final class PersonalBackupServiceTest {
         assertEquals("true",options(service.exportCurrent()).getAsJsonObject("options").get("itemlock.ENABLED").getAsString());
         service.undo(service.previewUndo());
         assertEquals("false",options(service.exportCurrent()).getAsJsonObject("options").get("itemlock.TRASH").getAsString());
+    }
+
+    @Test public void oldLocksDoNotResetNewProtection() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        fields.addProperty("itemlock.limit","22");
+        for(String key:Arrays.asList("SMART","WARN","PREVENT","FOLLOW")) fields.addProperty("itemlock."+key,"true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        backup.addProperty("version",11);
+        fields.entrySet().removeIf(entry->entry.getKey().startsWith("drops."));
+        for(String key:Arrays.asList("SMART","WARN","PREVENT","FOLLOW","limit")) fields.remove("itemlock."+key);
+        fields.addProperty("itemlock.TRASH","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        JsonObject current=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("22",current.get("itemlock.limit").getAsString());
+        assertEquals("true",current.get("itemlock.FOLLOW").getAsString());
+        assertEquals("false",current.get("itemlock.TRASH").getAsString());
     }
 
     private static void dropCamera(JsonObject fields) {
@@ -652,7 +672,7 @@ public final class PersonalBackupServiceTest {
     private void legacyHighlightRestore(int schema) throws Exception {
         Path file = service.exportCurrent();
         JsonObject backup = options(file);
-        assertEquals(11, backup.get("version").getAsInt());
+        assertEquals(13, backup.get("version").getAsInt());
         JsonObject fields = backup.getAsJsonObject("options");
         fields.addProperty("mobs.rareBox","false");
         fields.addProperty("mobs.championColor","255");

@@ -26,6 +26,7 @@ public final class HighlightBench {
     }
     static void require(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     static final String PROFILE=System.getProperty("drops.profile");
+    static final boolean DROPS="drops".equals(PROFILE);
     static final boolean FOCUS="focus".equals(PROFILE);
     static final boolean CONTROL="control".equals(PROFILE) || "soak-control".equals(PROFILE);
     static final boolean SOAK="soak".equals(PROFILE) || "soak-control".equals(PROFILE);
@@ -146,6 +147,8 @@ public final class HighlightBench {
     boolean tick(Minecraft mc)throws Exception{
         if(error!=null)throw new AssertionError(error);
         if(++ticks<12)return false;
+        if(DROPS) require(mc.gameSettings.getSoundLevel(SoundCategory.MASTER)==0f
+                && !org.lwjgl.input.Mouse.isGrabbed(),"audio or grab");
         if(phase==0){
             if(mc.currentScreen==null)return false;
             require(mc.gameSettings.getSoundLevel(SoundCategory.MASTER)==0f,"audio");
@@ -155,7 +158,7 @@ public final class HighlightBench {
             settings=get(ToolSettings.class,"live");options=get(settings,"mobs");
             ((Set<String>)get(options,"extra")).add("minecraft:pig");
             for(String k:new String[]{"champion","blight","rare","labels","glow","boxes"})set(options,k,!CONTROL);
-            if(SOAK){set(options,"glowLimit",12);set(options,"glowRange",32);}
+            if(SOAK||DROPS){set(options,"glowLimit",12);set(options,"glowRange",32);}
             set(options,"notify",MEMORY);set(settings,"containers",!CONTROL);
             System.out.println("PROFILE_BEGIN soak="+SOAK+" memory="+MEMORY+" control="+CONTROL+" size="+mc.displayWidth+"x"+mc.displayHeight+" distance="+mc.gameSettings.renderDistanceChunks+" fps="+mc.gameSettings.limitFramerate);
             launch(mc);return false;
@@ -171,6 +174,12 @@ public final class HighlightBench {
                 for(String key:new String[]{"pins","previous","visible","announced","boxes"})
                     require(count(spawners,key)==0,"retained spawner "+key);
                 System.out.println("PROFILE_FOCUS_PASS cleared=true");
+                return done();
+            }
+            if(DROPS) {
+                require(count(mobs,"marks")==0 && count(MobGlow.class,"items")==0
+                        && count(chests,"boxes")==0,"exit cleanup");
+                System.out.println("PERF14 clean exit swaps="+swap);
                 return done();
             }
             measure(mc,true);
@@ -199,12 +208,14 @@ public final class HighlightBench {
         mc.player.rotationYaw=mc.player.prevRotationYaw=-90;
         mc.player.rotationPitch=mc.player.prevRotationPitch=3;
         if(phase==2){phase(3);return false;}
-        if(now()-since<(SOAK?30000:MEMORY?16000:7000))return false;
+        if(now()-since<(DROPS?(swap==0?3600:2000):SOAK?30000:MEMORY?16000:7000))return false;
         if(FOCUS) return checkFocus(mc);
-        if(!MEMORY){frames=new HighlightFrames(this,mc);phase(5);return false;}
-        measure(mc,false);
+        if(!MEMORY && !DROPS){frames=new HighlightFrames(this,mc);phase(5);return false;}
+        if(DROPS) {
+            if(swap==0) ImportantDropBench.run(this,mc);
+        } else measure(mc,false);
         old.add(new WeakReference<>(mc.world));
-        if(swap==4){
+        if(swap==(DROPS?12:4)){
             phase(4);mc.world.sendQuittingDisconnectingPacket();mc.loadWorld(null);mc.displayGuiScreen(new GuiMainMenu());phase(4);
         }else{
             swap++;dimension=dimension==0?-1:0;schedule(mc,true);

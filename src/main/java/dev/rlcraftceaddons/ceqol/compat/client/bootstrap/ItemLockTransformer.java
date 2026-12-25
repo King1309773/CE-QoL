@@ -15,6 +15,8 @@ public final class ItemLockTransformer implements IClassTransformer, Opcodes {
     @Override public byte[] transform(String name,String target,byte[] bytes) {
         if(target==null || bytes==null) return bytes;
         switch(target) {
+            case "net.minecraft.client.gui.inventory.GuiContainer":
+            case "net.minecraft.client.gui.GuiTextField":
             case "net.minecraft.client.multiplayer.PlayerControllerMP":
             case "net.minecraft.client.entity.EntityPlayerSP":
             case "com.tmtravlr.qualitytools.reforging.GuiReforgingStation":
@@ -39,10 +41,62 @@ public final class ItemLockTransformer implements IClassTransformer, Opcodes {
         }
     }
 
+    private static boolean wearGuard(MethodNode m) {
+        boolean attack=false, mine=false;
+        switch(m.name) {
+            case "func_78764_a": case "attackEntity": attack=true; break;
+            case "func_180511_b": case "clickBlock": case "func_180512_c": case "onPlayerDamageBlock": mine=true; break;
+            case "func_187099_a": case "processRightClickBlock": case "func_187101_a": case "processRightClick":
+            case "func_187097_a": case "func_187102_a": case "interactWithEntity": break;
+            default:return false;
+        }
+        String hand="Lnet/minecraft/util/EnumHand;", result="Lnet/minecraft/util/EnumActionResult;";
+        if(!m.desc.endsWith(attack?")V":mine?")Z":hand+")"+result)) return false;
+        InsnList guard=new InsnList();
+        if(mine || attack) guard.add(new MethodInsnNode(INVOKESTATIC,HOOK,"mainHand","()"+hand,false));
+        else guard.add(new VarInsnNode(ALOAD,Type.getArgumentTypes(m.desc).length));
+        guard.add(new MethodInsnNode(INVOKESTATIC,HOOK,"prevent","("+hand+")Z",false));
+        LabelNode proceed=new LabelNode();
+        guard.add(new JumpInsnNode(IFEQ,proceed));
+        if(mine) guard.add(new InsnNode(ICONST_0));
+        else if(!attack) guard.add(new MethodInsnNode(INVOKESTATIC,HOOK,"refused","()"+result,false));
+        guard.add(new InsnNode(attack?RETURN:mine?IRETURN:ARETURN));
+        guard.add(proceed);
+        guard.add(new FrameNode(F_SAME,0,null,0,null));
+        m.instructions.insert(guard);
+        return true;
+    }
+
     private static boolean patch(String target,MethodNode m) {
         if((m.access&ACC_STATIC)!=0 || m.instructions.size()==0) return false;
         for(AbstractInsnNode n:m.instructions.toArray())
             if(n instanceof MethodInsnNode && HOOK.equals(((MethodInsnNode)n).owner)) return false;
+        if(target.endsWith(".PlayerControllerMP") && wearGuard(m)) return true;
+        if(target.endsWith(".GuiTextField") && m.desc.equals("(Z)V")
+                && (m.name.equals("setFocused") || m.name.equals("func_146195_b"))) {
+            for(AbstractInsnNode n:m.instructions.toArray()) if(n.getOpcode()==RETURN) {
+                InsnList observe=new InsnList();
+                observe.add(new VarInsnNode(ALOAD,0));
+                observe.add(new MethodInsnNode(INVOKESTATIC,HOOK,"observe",
+                        "(Lnet/minecraft/client/gui/GuiTextField;)V",false));
+                m.instructions.insertBefore(n,observe);
+            }
+            return true;
+        }
+        // Only the user key path. Never interfere with death, disconnect or forced server close.
+        if(target.endsWith(".GuiContainer") && m.desc.equals("(CI)V")
+                && (m.name.equals("keyTyped") || m.name.equals("func_73869_a"))) {
+            for(AbstractInsnNode n:m.instructions.toArray()) if(n instanceof MethodInsnNode) {
+                MethodInsnNode call=(MethodInsnNode)n;
+                if(call.owner.equals("net/minecraft/client/entity/EntityPlayerSP") && call.desc.equals("()V")
+                        && (call.name.equals("closeScreen") || call.name.equals("func_71053_j"))) {
+                    m.instructions.set(n,new MethodInsnNode(INVOKESTATIC,HOOK,"closeFromKey",
+                            "(Lnet/minecraft/client/entity/EntityPlayerSP;)V",false));
+                    return true;
+                }
+            }
+            return false;
+        }
         if(target.endsWith(".GuiGrid")) {
             boolean changed=false;
             for(AbstractInsnNode n:m.instructions.toArray()) if(n instanceof MethodInsnNode) {

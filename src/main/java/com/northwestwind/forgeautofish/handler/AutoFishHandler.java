@@ -74,7 +74,7 @@ public class AutoFishHandler {
         stopReason = null;
         resetRod();
         observedHook = sessionPlayer.fishEntity;
-        sessionPlayer.sendStatusMessage(FishingMessages.toggle(autofishenabled), true);
+        dev.rlcraftceaddons.ceqol.client.tools.ClientNotices.show(sessionPlayer,"fishing",FishingMessages.toggle(autofishenabled),false);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -256,7 +256,7 @@ public class AutoFishHandler {
         autofishenabled = false;
         stopReason = reason;
         resetRod();
-        sessionPlayer.sendStatusMessage(notice, true);
+        dev.rlcraftceaddons.ceqol.client.tools.ClientNotices.show(sessionPlayer,"fishing",notice,true);
     }
 
     private void invalidateRod() {

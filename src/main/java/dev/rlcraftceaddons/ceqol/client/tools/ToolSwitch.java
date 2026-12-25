@@ -16,6 +16,7 @@ public enum ToolSwitch {
     AUTO_ROLL(ToolSettings.Action.AUTO), PLAN_BOOKS(ToolSettings.Action.PLAN),
     ENCHANT_OFFERS(ToolSettings.Action.PREVIEW), CAMERA(ToolSettings.Action.CAMERA),
     QUICK_POINT(ToolSettings.Action.POINT),
+    DROP_HIGHLIGHT(t->t.drops.on(DropOptions.Flag.ENABLED),(t,on)->t.drops.set(DropOptions.Flag.ENABLED,on),"drops.help"),
     ITEM_LOCK(t->t.locks.contains(ToolSettings.Lock.ENABLED),(t,on)->t.lock(ToolSettings.Lock.ENABLED,on),"lock.help");
 
     final Predicate<ToolSettings> get;

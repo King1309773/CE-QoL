@@ -123,6 +123,8 @@ public final class CEQoLConfigScreen extends GuiScreen {
         rebuildButtons();
     }
 
+    private String header, sectionHint, searchHint, resultCount, noMatches;
+
     private void rebuildButtons() {
         buttonList.clear();
         int contentWidth = panelWidth - 2 * PADDING;
@@ -172,6 +174,12 @@ public final class CEQoLConfigScreen extends GuiScreen {
             panelY + footerTop, keysWidth, 20, tiny?nav("compatShort"):tr("entry.21"),tr("detail.21"),ItemStack.EMPTY,false));
         addButton(new MenuButton(DONE, panelX + panelWidth - PADDING - doneWidth, panelY + footerTop,
             doneWidth, 20, I18n.format("gui.done"), "", ItemStack.EMPTY, true));
+        header=fit(fontRenderer, twoColumns ? tr("title") : "CE QoL", panelWidth - 2 * PADDING - guideWidth - toolsWidth - shortcutWidth - 12);
+        sectionHint=fit(fontRenderer,nav("hint"),panelWidth-2*PADDING);
+        searchHint=fit(fontRenderer,tr("search.hint"),search.width-8);
+        noMatches=fit(fontRenderer,tr("search.empty"),panelWidth-24);
+        if(showResults) resultCount=fit(fontRenderer,I18n.format(PREFIX+"search.count",
+                results.size(),resultPage+1,resultPages()),panelWidth-70);
     }
 
     private int resultPages() { return Math.max(1, (results.size() + RESULTS_PER_PAGE - 1) / RESULTS_PER_PAGE); }
@@ -255,13 +263,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
                     Result result = results.get(button.id - FIRST_RESULT);
                     SettingsSearch.Entry entry = result.entry;
                     if (entry.feature != null) mc.displayGuiScreen(new CategoryScreen(this,Category.of(entry),entry));
-                    else if (entry==SettingsSearch.Entry.ITEM_LOCK)
-                        mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.LockSettingsScreen(this));
-                    else if (entry==SettingsSearch.Entry.CAMERA)
-                        mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(this));
-                    else if (entry.screen==TOOLS && entry.toolButton()>=0)
-                        mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(this,entry.control)
-                                .highlightOption(entry.toolButton()));
+                    else if (entry.screen==TOOLS) mc.displayGuiScreen(toolPage(this,entry,false));
                     else openEntry(this,entry.screen,entry.control,entry.feature);
                 } else if (button.id>=FIRST_CATEGORY && button.id<FIRST_CATEGORY+8) {
                     mc.displayGuiScreen(new CategoryScreen(this,Category.values()[button.id-FIRST_CATEGORY],null));
@@ -427,15 +429,14 @@ public final class CEQoLConfigScreen extends GuiScreen {
             drawHeadings();
             search.drawTextBox();
             if (query.isEmpty() && !search.isFocused()) {
-                fontRenderer.drawString(fit(fontRenderer, tr("search.hint"), search.width - 8),
+                fontRenderer.drawString(searchHint,
                         search.x + 4, search.y + (search.height - fontRenderer.FONT_HEIGHT) / 2, MUTED_INK);
             }
             if (showResults) {
-                String count = I18n.format(PREFIX + "search.count", results.size(), resultPage + 1, resultPages());
-                drawString(fontRenderer, fit(fontRenderer, count, panelWidth - 70),
+                drawString(fontRenderer, resultCount,
                         panelX + PADDING, panelY + 57, INK);
                 if (results.isEmpty()) {
-                    drawCenteredString(fontRenderer, fit(fontRenderer, tr("search.empty"), panelWidth - 24),
+                    drawCenteredString(fontRenderer, noMatches,
                             width / 2, panelY + rowsTop + 18, INK);
                 }
             }
@@ -461,10 +462,10 @@ public final class CEQoLConfigScreen extends GuiScreen {
     }
 
     private void drawHeadings() {
-        drawString(fontRenderer, fit(fontRenderer, twoColumns ? tr("title") : "CE QoL", panelWidth - 2 * PADDING - guideWidth - toolsWidth - shortcutWidth - 12),
+        drawString(fontRenderer, header,
                 panelX + PADDING, panelY + 10, 0xFFFFFF);
         if (twoColumns && !showResults) {
-            drawString(fontRenderer,fit(fontRenderer,nav("hint"),panelWidth-2*PADDING),panelX+PADDING,panelY+57,MUTED_INK);
+            drawString(fontRenderer,sectionHint,panelX+PADDING,panelY+57,MUTED_INK);
         }
         int dividerY = panelY + footerTop - 4;
         drawRect(panelX + PADDING, dividerY, panelX + panelWidth - PADDING, dividerY + 1, 0xAA808080);
@@ -545,6 +546,19 @@ public final class CEQoLConfigScreen extends GuiScreen {
                 drawRect(arrow + 1, centerY - 1, arrow + 2, centerY + 2, color);
                 drawRect(arrow, centerY + 2, arrow + 1, centerY + 3, color);
             }
+        }
+    }
+
+    static GuiScreen toolPage(GuiScreen parent,SettingsSearch.Entry entry,boolean category) {
+        switch(entry) {
+            case ITEM_LOCK:return new dev.rlcraftceaddons.ceqol.client.tools.LockSettingsScreen(parent);
+            case CAMERA:return new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(parent);
+            case DROP_HIGHLIGHT:return new dev.rlcraftceaddons.ceqol.client.tools.DropScreen(parent);
+            default:
+                if(category) return new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(parent,entry.control,CategoryDraft.tool(entry));
+                dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen page=
+                        new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(parent,Math.max(0,entry.control));
+                return entry.toolButton()<0?page:page.highlightOption(entry.toolButton());
         }
     }
 }

@@ -1,9 +1,15 @@
 package dev.rlcraftceaddons.ceqol.client.tools;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
@@ -46,12 +52,14 @@ public final class ItemLocks {
         return I18n.format("ceqol.tools.lock."+key,args);
     }
 
-    private static void notice(String key) {
+    static LockBook current() { return book; }
+
+    static void notice(String key,Object... args) {
         Minecraft mc=Minecraft.getMinecraft();
-        if(mc.player!=null) mc.player.sendStatusMessage(new TextComponentString(text(key)),true);
+        if(mc.player!=null) ClientNotices.show(mc.player,"locks",text(key,args),true);
     }
 
-    private static void reset() { book=null; scope=null; owner=null; failed=false; }
+    private static void reset() { LockActions.reset(); book=null; scope=null; owner=null; failed=false; }
 
     @SubscribeEvent public void tick(TickEvent.ClientTickEvent event) {
         if(event.phase!=TickEvent.Phase.START) return;
@@ -61,7 +69,10 @@ public final class ItemLocks {
         String name=single ? mc.getIntegratedServer().getFolderName() :
                 mc.getCurrentServerData()==null ? null : mc.getCurrentServerData().serverIP;
         if(name==null || name.isEmpty()) { reset(); return; }
-        if(single==local && name.equals(scope) && mc.player.getUniqueID().equals(owner)) return;
+        if(single==local && name.equals(scope) && mc.player.getUniqueID().equals(owner)) {
+            LockActions.tick(mc);
+            return;
+        }
         reset();
         local=single;
         scope=name;
@@ -69,7 +80,8 @@ public final class ItemLocks {
         String id=(single?"world:":"server:")+name;
         Path dir=Loader.instance().getConfigDir().toPath().resolve("ceqol/item-locks");
         try { book=new LockBook(LockBook.path(dir,mc.player.getUniqueID().toString(),id)); }
-        catch(IOException | RuntimeException ex) { failed=true; notice("error"); }
+        catch(IOException | RuntimeException ex) { failed=true; notice("loadError"); }
+        if(book!=null && book.readOnly()) notice("recovered");
     }
 
     static boolean locked(ItemStack stack) {
@@ -87,7 +99,8 @@ public final class ItemLocks {
 
     private static void toggle(GuiContainer gui) {
         if(!on(ENABLED)) return;
-        if(book==null) { notice(failed?"error":"unavailable"); return; }
+        if(book==null) { notice(failed?"loadError":"unavailable"); return; }
+        if(book.readOnly()) { notice("recovered"); return; }
         Slot slot=gui.getSlotUnderMouse();
         ItemStack stack=slot!=null ? slot.getStack() : grid(gui) ? LockGrid.hovered(gui) : ItemStack.EMPTY;
         if(stack.isEmpty() || stack.getItem().getRegistryName()==null) { notice("point"); return; }
@@ -97,10 +110,42 @@ public final class ItemLocks {
         } catch(IOException | RuntimeException ex) { notice("error"); }
     }
 
+    private static WeakReference<GuiScreen> inputScreen;
+    private static WeakReference<GuiTextField> inputField;
+
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public void beginFrame(GuiScreenEvent.DrawScreenEvent.Pre event) {
+        inputField=null;
+        inputScreen=null;
+    }
+
+    // Both focus changes and rendered fields, including overlay search boxes outside the GUI class.
+    public static void observe(GuiTextField field) {
+        if(!field.isFocused() || !field.getVisible() || !on(ENABLED)) return;
+        GuiScreen gui=Minecraft.getMinecraft().currentScreen;
+        if(gui instanceof GuiContainer) {
+            inputScreen=new WeakReference<>(gui);
+            inputField=new WeakReference<>(field);
+        }
+    }
+
+    static boolean typing(GuiScreen gui) {
+        GuiTextField field=inputField==null?null:inputField.get();
+        return field!=null && inputScreen.get()==gui && field.isFocused() && field.getVisible();
+    }
+
+    public static void closeFromKey(EntityPlayerSP player) {
+        if(on(OUTSIDE) && player.isEntityAlive() && locked(player.inventory.getItemStack())) {
+            if(on(NOTIFY)) notice("putBack");
+            return;
+        }
+        player.closeScreen();
+    }
+
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void key(GuiScreenEvent.KeyboardInputEvent.Pre event) {
         if(!on(ENABLED) || KEY.getKeyCode()==0 || !(event.getGui() instanceof GuiContainer) || !Keyboard.getEventKeyState() || Keyboard.isRepeatEvent()) return;
-        if(KEY.isActiveAndMatches(Keyboard.getEventKey())) {
+        if(KEY.isActiveAndMatches(Keyboard.getEventKey()) && !typing(event.getGui())) {
             event.setCanceled(true);
             toggle((GuiContainer)event.getGui());
         }
@@ -109,7 +154,7 @@ public final class ItemLocks {
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void mouse(GuiScreenEvent.MouseInputEvent.Pre event) {
         if(on(ENABLED) && event.getGui() instanceof GuiContainer && Mouse.getEventButton()>=0 && Mouse.getEventButtonState()
-                && KEY.isActiveAndMatches(Mouse.getEventButton()-100)) {
+                && KEY.isActiveAndMatches(Mouse.getEventButton()-100) && !typing(event.getGui())) {
             event.setCanceled(true);
             toggle((GuiContainer)event.getGui());
         }
@@ -117,6 +162,16 @@ public final class ItemLocks {
 
     // Entry guards run before client prediction and before any server request.
     public static ItemStack empty() { return ItemStack.EMPTY; }
+    public static net.minecraft.util.EnumHand mainHand() { return net.minecraft.util.EnumHand.MAIN_HAND; }
+
+    public static boolean prevent(net.minecraft.util.EnumHand hand) {
+        return on(PREVENT) && LockActions.prevent(Minecraft.getMinecraft().player,hand);
+    }
+
+    public static net.minecraft.util.EnumActionResult refused() {
+        return net.minecraft.util.EnumActionResult.FAIL;
+    }
+
     public static boolean drop(boolean all) {
         if(!on(all?STACK:DROP)) return false;
         EntityPlayer player=Minecraft.getMinecraft().player;
@@ -132,9 +187,19 @@ public final class ItemLocks {
         Container box=player.openContainer;
         if(box==null) return false;
         ItemStack cursor=player.inventory.getItemStack();
+        if(on(FOLLOW) && index==2 && box instanceof ContainerRepair && (type==ClickType.PICKUP
+                || type==ClickType.QUICK_MOVE || type==ClickType.SWAP)) LockActions.anvil(box,player);
         if(type==ClickType.THROW && index>=0)
             return on(button==0?DROP:STACK) && deny(locked(at(box,index)));
         if(index==-999 && type==ClickType.PICKUP) return on(OUTSIDE) && deny(locked(cursor));
+        // Vanilla may drop the displaced stack if a limited slot splits the hotbar stack.
+        if(type==ClickType.SWAP && index>=0 && index<box.inventorySlots.size() && button>=0 && button<9
+                && (on(DROP) || on(STACK)) && locked(at(box,index))) {
+            ItemStack incoming=player.inventory.getStackInSlot(button);
+            Slot slot=box.getSlot(index);
+            if(!incoming.isEmpty() && incoming.getCount()>slot.getItemStackLimit(incoming)
+                    && slot.isItemValid(incoming)) return deny(true);
+        }
         boolean station=on(MATERIAL) && box.getClass().getName().equals(STATION);
         if(type==ClickType.QUICK_MOVE && (on(QUICK) || station && index>1 || on(NETWORK) && box.getClass().getName().startsWith("com.raoulvdberge.refinedstorage.container.ContainerGrid")))
             return deny(locked(at(box,index)));
@@ -165,28 +230,52 @@ public final class ItemLocks {
     }
 
     public static void sendGrid(SimpleNetworkWrapper channel,IMessage message) {
-        if(on(NETWORK) && book!=null && !book.empty() && deny(LockGrid.block(message))) return;
+        if(on(NETWORK) && book!=null && !book.empty()) {
+            if(on(SMART) && LockGrid.smart(message)) return;
+            if(deny(LockGrid.block(message))) return;
+        }
         channel.sendToServer(message);
     }
 
     @SubscribeEvent public void draw(GuiContainerEvent.DrawForeground event) {
         if(!on(ICON) || book==null || book.empty()) return;
         GuiContainer gui=event.getGuiContainer();
-        for(Slot slot:gui.inventorySlots.inventorySlots)
-            if(slot.isEnabled() && locked(slot.getStack())) icon(slot.xPos,slot.yPos);
-        if(grid(gui)) LockGrid.draw(gui);
+        drawing=false;
+        try {
+            for(Slot slot:gui.inventorySlots.inventorySlots)
+                if(slot.isEnabled() && locked(slot.getStack())) icon(slot.xPos,slot.yPos);
+            if(grid(gui)) LockGrid.draw(gui);
+        } finally {
+            if(drawing) {
+                drawing=false;
+                try { Tessellator.getInstance().draw(); }
+                finally { GlStateManager.enableTexture2D(); GlStateManager.color(1,1,1,1); }
+            }
+        }
     }
 
+    // Start lazily: no GL changes when the visible slots contain no locked items.
+    private static boolean drawing;
     static void icon(int x,int y) {
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(0,0,310);
-        try {
-            Gui.drawRect(x+1,y,x+6,y+5,0xff382607);
-            Gui.drawRect(x+2,y+1,x+5,y+4,0xffffeb9a);
-            Gui.drawRect(x+3,y+2,x+4,y+4,0xff382607);
-            Gui.drawRect(x,y+3,x+7,y+9,0xff382607);
-            Gui.drawRect(x+1,y+4,x+6,y+8,0xffffc438);
-            Gui.drawRect(x+3,y+5,x+4,y+7,0xff543407);
-        } finally { GlStateManager.popMatrix(); GlStateManager.color(1,1,1,1); }
+        if(!drawing) {
+            Tessellator.getInstance().getBuffer().begin(7,DefaultVertexFormats.POSITION_COLOR);
+            GlStateManager.disableTexture2D();
+            drawing=true;
+        }
+        rect(x+1,y,x+6,y+5,0x382607);
+        rect(x+2,y+1,x+5,y+4,0xffeb9a);
+        rect(x+3,y+2,x+4,y+4,0x382607);
+        rect(x,y+3,x+7,y+9,0x382607);
+        rect(x+1,y+4,x+6,y+8,0xffc438);
+        rect(x+3,y+5,x+4,y+7,0x543407);
+    }
+
+    private static void rect(int x,int y,int right,int bottom,int rgb) {
+        BufferBuilder buf=Tessellator.getInstance().getBuffer();
+        int r=rgb>>16,g=rgb>>8&255,b=rgb&255;
+        buf.pos(x,bottom,310).color(r,g,b,255).endVertex();
+        buf.pos(right,bottom,310).color(r,g,b,255).endVertex();
+        buf.pos(right,y,310).color(r,g,b,255).endVertex();
+        buf.pos(x,y,310).color(r,g,b,255).endVertex();
     }
 }

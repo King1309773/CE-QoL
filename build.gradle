@@ -8,7 +8,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 apply from: 'gradle/check-translations.gradle'
 
-version = '1.6.11'
+version = '1.6.14'
 group = 'dev.rlcraftceaddons'
 archivesBaseName = 'ceqol'
 sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8

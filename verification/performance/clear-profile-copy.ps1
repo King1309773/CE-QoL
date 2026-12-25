@@ -10,7 +10,7 @@ foreach($dir in $root,$fixture,$game) {
     if(!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         (Resolve-Path -LiteralPath $dir).Path -ne $dir){ throw 'Expected local test directory' }
 }
-if(!(Select-String -LiteralPath "$fixture/java.args" -Pattern '^"-Ddrops\.profile=(memory|control|frames|parts|soak|soak-control|focus)"$' -Quiet) -or
+if(!(Select-String -LiteralPath "$fixture/java.args" -Pattern '^"-Ddrops\.profile=(memory|control|frames|parts|soak|soak-control|focus|drops)"$' -Quiet) -or
    !(Select-String -LiteralPath "$fixture/desktop-probe.log" -Pattern '^Attached desktop=CEQoL-' -Quiet) -or
    !(Select-String -LiteralPath "$fixture/stdout.log" -Pattern 'DROPS_SMOKE_(COMPLETE|FAILED)' -Quiet) -or
    !(Test-Path -LiteralPath "$game/mods/dropssmoke-test.jar" -PathType Leaf)){ throw 'Not a completed profiling session' }

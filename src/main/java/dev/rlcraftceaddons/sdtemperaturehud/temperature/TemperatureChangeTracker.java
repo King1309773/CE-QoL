@@ -40,8 +40,10 @@ public final class TemperatureChangeTracker {
         public int getDelta() { return delta; }
     }
 
-    private final int[] baseline = new int[Source.values().length];
-    private final long[] nextAllowed = new long[Source.values().length];
+    private static final Source[] SOURCES=Source.values();
+    private List<Hint> displayed;
+    private final int[] baseline = new int[SOURCES.length];
+    private final long[] nextAllowed = new long[SOURCES.length];
     private final EnumMap<Source, Hint> hints = new EnumMap<Source, Hint>(Source.class);
     private boolean initialized;
     private long lastTime;
@@ -49,6 +51,7 @@ public final class TemperatureChangeTracker {
     public void reset() {
         initialized = false;
         hints.clear();
+        displayed=null;
         java.util.Arrays.fill(nextAllowed, 0L);
     }
 
@@ -56,7 +59,8 @@ public final class TemperatureChangeTracker {
     public void suspend() {
         initialized = false;
         hints.clear();
-        for (Source source : Source.values()) {
+        displayed=null;
+        for (Source source : SOURCES) {
             if (source != Source.MOVEMENT) nextAllowed[source.ordinal()] = 0L;
         }
     }
@@ -71,12 +75,12 @@ public final class TemperatureChangeTracker {
         expire(now);
         TemperatureBreakdown breakdown = snapshot.getBreakdown();
         if (!initialized) {
-            for (Source source : Source.values()) baseline[source.ordinal()] = source.read(breakdown);
+            for (Source source : SOURCES) baseline[source.ordinal()] = source.read(breakdown);
             initialized = true;
             return;
         }
         int minimum = Math.max(1, threshold);
-        for (Source source : Source.values()) {
+        for (Source source : SOURCES) {
             int index = source.ordinal();
             int value = source.read(breakdown);
             long difference = (long)value - baseline[index];
@@ -87,6 +91,7 @@ public final class TemperatureChangeTracker {
                 if (previous != null && difference != 0L
                     && Long.signum(difference) != Integer.signum(previous.delta)) {
                     hints.remove(source);
+                    displayed=null;
                 }
                 continue;
             }
@@ -95,6 +100,7 @@ public final class TemperatureChangeTracker {
             long combined = difference
                 + (source == Source.MOVEMENT || previous == null ? 0L : previous.delta);
             baseline[index] = value;
+            displayed=null;
             if (Math.abs(combined) < minimum) {
                 hints.remove(source);
                 continue;
@@ -108,6 +114,8 @@ public final class TemperatureChangeTracker {
 
     public List<Hint> visible(long now) {
         expire(now);
+        if(hints.isEmpty()) return Collections.emptyList();
+        if(displayed!=null) return displayed;
         List<Hint> result = new ArrayList<Hint>(hints.values());
         Collections.sort(result, new Comparator<Hint>() {
             @Override public int compare(Hint a, Hint b) {
@@ -115,12 +123,19 @@ public final class TemperatureChangeTracker {
             }
         });
         if (result.size() > 2) result = new ArrayList<Hint>(result.subList(0, 2));
-        return Collections.unmodifiableList(result);
+        displayed=Collections.unmodifiableList(result);
+        return displayed;
     }
 
     private void expire(long now) {
-        java.util.Iterator<Hint> iterator = hints.values().iterator();
-        while (iterator.hasNext()) if (now >= iterator.next().expiresAt) iterator.remove();
+        if(hints.isEmpty()) return;
+        for(Source source:SOURCES) {
+            Hint hint=hints.get(source);
+            if(hint!=null && now>=hint.expiresAt) {
+                hints.remove(source);
+                displayed=null;
+            }
+        }
     }
 }
 

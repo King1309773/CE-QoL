@@ -328,12 +328,8 @@ final class CategoryScreen extends GuiScreen {
         } else if (b.id>=OPEN) {
             Entry e=Entry.values()[b.id-OPEN];
             Runnable open=()->{
-                if (e==Entry.ITEM_LOCK) {
-                    mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.LockSettingsScreen(this));
-                } else if (e==Entry.CAMERA) {
-                    mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(this));
-                } else if (e.screen==CEQoLConfigScreen.TOOLS) {
-                    mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.tools.ClientToolsScreen(this,e.control,CategoryDraft.tool(e)));
+                if (e.screen==CEQoLConfigScreen.TOOLS) {
+                    mc.displayGuiScreen(CEQoLConfigScreen.toolPage(this,e,true));
                 } else CEQoLConfigScreen.openEntry(this,e.screen,e.control,e.feature);
             };
             if (e.screen==CEQoLConfigScreen.TOOLS && draft.edits.keySet().stream().anyMatch(k->CategoryDraft.tool(k)!=null))

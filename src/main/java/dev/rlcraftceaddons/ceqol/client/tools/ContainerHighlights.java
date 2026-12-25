@@ -9,6 +9,7 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.init.Blocks;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -31,6 +32,7 @@ public final class ContainerHighlights {
             return size() > 1024;
         }
     };
+    private final Map<Block,Boolean> filters=new IdentityHashMap<>();
     private World world;
     private ToolSettings previous;
     private BlockPos pending;
@@ -55,9 +57,13 @@ public final class ContainerHighlights {
         }
     }
 
-    private static boolean listed(ToolSettings t, Block block) {
-        ResourceLocation name = block.getRegistryName();
-        return name != null && t.blocks.contains(name.toString());
+    private boolean listed(ToolSettings t, Block block) {
+        Boolean known=filters.get(block);
+        if(known!=null && previous==t) return known;
+        ResourceLocation name=block.getRegistryName();
+        boolean match=name!=null && t.blocks.contains(name.toString());
+        if(previous==t) filters.put(block,match);
+        return match;
     }
 
     private void checkOpen(Minecraft mc) {
@@ -95,6 +101,7 @@ public final class ContainerHighlights {
             if (world != mc.world) opened.clear();
             world = mc.world;
             previous = t;
+            filters.clear();
             hidden = false;
             scanTicks = 0;
             pending = null;
@@ -104,8 +111,8 @@ public final class ContainerHighlights {
         while (toggle.isPressed()) {
             if (ready && mc.currentScreen == null) {
                 hidden = !hidden;
-                mc.player.sendStatusMessage(new TextComponentTranslation(hidden
-                        ? "ceqol.tools.hidden" : "ceqol.tools.shown"), true);
+                ClientNotices.show(mc.player,"containers",new TextComponentTranslation(hidden
+                        ? "ceqol.tools.hidden" : "ceqol.tools.shown"), false);
             }
         }
         active = ready && !hidden && t.opacity > 0;
@@ -129,11 +136,23 @@ public final class ContainerHighlights {
             Block block = te.getBlockType();
             if (!listed(t, block)) continue;
             if (block == Blocks.CHEST || block == Blocks.TRAPPED_CHEST) {
-                addChest(mc, t, pos, block);
+                // Only reuse vanilla's checked adjacency inside one chunk. At chunk
+                // edges or after a block update fall back to checking both halves.
+                if(te instanceof TileEntityChest && single((TileEntityChest)te,pos)) {
+                    boxes.add(new AxisAlignedBB(pos.getX()+.05,pos.getY(),pos.getZ()+.05,
+                            pos.getX()+.95,pos.getY()+.89,pos.getZ()+.95));
+                } else addChest(mc, t, pos, block);
             } else {
                 boxes.add(new AxisAlignedBB(pos).shrink(0.025));
             }
         }
+    }
+
+    private static boolean single(TileEntityChest chest,BlockPos pos) {
+        int x=pos.getX()&15,z=pos.getZ()&15;
+        return x!=0 && x!=15 && z!=0 && z!=15 && chest.adjacentChestChecked
+                && chest.adjacentChestXNeg==null && chest.adjacentChestXPos==null
+                && chest.adjacentChestZNeg==null && chest.adjacentChestZPos==null;
     }
 
     private void addChest(Minecraft mc, ToolSettings t, BlockPos pos, Block block) {

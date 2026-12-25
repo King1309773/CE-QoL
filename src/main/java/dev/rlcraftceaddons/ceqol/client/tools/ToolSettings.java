@@ -17,20 +17,37 @@ public final class ToolSettings {
     private static File file;
     private static final String[] DEFAULT_ROLLS = {"hearty","menacing","violent"};
     static volatile ToolSettings live = new ToolSettings();
+    final DropOptions drops=new DropOptions();
     final MobOptions mobs = new MobOptions();
     enum Action { PLAN, PREVIEW, AUTO, CAMERA, POINT }
     final EnumSet<Action> actions = EnumSet.noneOf(Action.class);
     int attempts = 16;
     final Set<String> rollTargets = new LinkedHashSet<>(Arrays.asList(DEFAULT_ROLLS));
     int rollLimit = 16;
+    /** Resolve optional content only when opening the diagnostics page. */
+    public static List<String> dropWarnings() {
+        List<String> lines=new ArrayList<>();
+        DropOptions o=live.drops;
+        if(!o.on(DropOptions.Flag.ENABLED)) return lines;
+        if(!o.rules.get(DropOptions.Rule.QUALITY).isEmpty()
+                && !net.minecraftforge.fml.common.Loader.isModLoaded("qualitytools"))
+            lines.add(DropScreen.tr("noQuality"));
+        if(o.on(DropOptions.Flag.LOCKED) && !live.locks.contains(Lock.ENABLED))
+            lines.add(DropScreen.tr("noLocks"));
+        List<String> missing=o.missing();
+        for(String id:missing) lines.add(DropScreen.tr("missing",id));
+        return lines;
+    }
+
     public static int highlightRange() { return live.range; }
 
     public static int autoLimit() { return live.actions.contains(Action.AUTO) ? live.attempts : 0; }
     boolean returnOnDamage = true, returnOnAbsorption = true, blockLowHealth = true, guardMessages = true;
     int healthThreshold = 30;
+    int wearLimit=10;
     enum Lock {
         ENABLED(false), DROP(true), STACK(true), OUTSIDE(true), TRASH(true), MATERIAL(true),
-        QUICK(false), NETWORK(false), ICON(true), NOTIFY(true);
+        QUICK(false), NETWORK(false), ICON(true), NOTIFY(true), SMART(false), FOLLOW(false), WARN(false), PREVENT(false);
         final boolean initial;
         Lock(boolean initial) { this.initial=initial; }
     }
@@ -62,6 +79,7 @@ public final class ToolSettings {
         t.color = c.getInt("color", "containers", 0xffe48a, 0, 0xffffff, "");
         t.anvil = c.get("anvil", "showCost", false).getBoolean();
         t.mobs.read(c);
+        t.drops.config(c,false);
         for (Action a : Action.values()) if (c.get("actions",a.name(),false).getBoolean()) t.actions.add(a);
         t.rollLimit = c.getInt("limit","baubleReforge",16,1,64,"");
         t.rollTargets.clear();
@@ -72,6 +90,7 @@ public final class ToolSettings {
         t.blockLowHealth = c.get("camera", "blockLowHealth", true).getBoolean();
         t.guardMessages = c.get("camera", "guardMessages", true).getBoolean();
         t.healthThreshold = c.getInt("healthThreshold", "camera", 30, 1, 99, "Minimum health percent to detach (must exceed).");
+        t.wearLimit=c.getInt("limit","itemlock",10,1,100,"Remaining durability points");
         for (Lock key:Lock.values()) t.lock(key,c.get("itemlock",key.name(),key.initial).getBoolean());
         t.soundVolume = c.getInt("volume", "sounds", 0, 0, 100, "Matched volume in percent. Zero mutes.");
         t.mute = c.get("sounds", "enabled", false).getBoolean();
@@ -95,6 +114,7 @@ public final class ToolSettings {
         t.blockLowHealth = blockLowHealth;
         t.guardMessages = guardMessages;
         t.healthThreshold = healthThreshold;
+        t.wearLimit=wearLimit;
         t.locks.clear();
         t.locks.addAll(locks);
         t.soundVolume = soundVolume;
@@ -102,6 +122,7 @@ public final class ToolSettings {
         t.blocks.clear(); t.blocks.addAll(blocks); t.sounds.addAll(sounds);
         t.presets.addAll(presets);
         t.mobs.copyFrom(mobs);
+        t.drops.copyFrom(drops);
         t.actions.addAll(actions);
         t.attempts = attempts;
         t.rollLimit = rollLimit;
@@ -138,13 +159,13 @@ public final class ToolSettings {
 
     private boolean same(ToolSettings other) {
         return rollLimit == other.rollLimit && rollTargets.equals(other.rollTargets) && actions.equals(other.actions) && attempts == other.attempts
-                && mobs.same(other.mobs) && containers == other.containers && skipOpened == other.skipOpened && range == other.range
+                && drops.same(other.drops) && mobs.same(other.mobs) && containers == other.containers && skipOpened == other.skipOpened && range == other.range
                 && opacity == other.opacity && color == other.color && blocks.equals(other.blocks)
                 && returnOnDamage == other.returnOnDamage
                 && returnOnAbsorption == other.returnOnAbsorption
                 && blockLowHealth == other.blockLowHealth
                 && guardMessages == other.guardMessages
-                && healthThreshold == other.healthThreshold
+                && wearLimit==other.wearLimit && healthThreshold == other.healthThreshold
                 && anvil == other.anvil && locks.equals(other.locks) && soundVolume == other.soundVolume && mute == other.mute && muteAegis == other.muteAegis
                 && muteAnvil == other.muteAnvil && sounds.equals(other.sounds) && presets.equals(other.presets);
     }
@@ -173,6 +194,7 @@ public final class ToolSettings {
     }
     public void write(Configuration c) {
         mobs.write(c);
+        drops.config(c,true);
         c.get("baubleReforge","limit",16).set(rollLimit);
         c.get("baubleReforge","targets",DEFAULT_ROLLS).set(rollTargets.toArray(new String[0]));
         for (Action a : Action.values()) c.get("actions",a.name(),false).set(actions.contains(a));
@@ -189,6 +211,7 @@ public final class ToolSettings {
         c.get("camera", "blockLowHealth", true).set(blockLowHealth);
         c.get("camera", "guardMessages", true).set(guardMessages);
         c.get("camera", "healthThreshold", 30).set(healthThreshold);
+        c.get("itemlock","limit",10).set(wearLimit);
         for (Lock key:Lock.values()) c.get("itemlock",key.name(),key.initial).set(locks.contains(key));
         c.get("sounds", "volume", 0).set(soundVolume);
         c.get("sounds", "enabled", false).set(mute);

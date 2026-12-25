@@ -26,6 +26,37 @@ public class ToolSettingsTest {
         home.set(null,oldHome);
         ToolSettings.live = new ToolSettings();
     }
+    @Test public void dropDraftIsIndependentAndPersists() throws Exception {
+        ToolSettings draft=ToolSettings.live.copy();
+        DropOptions o=draft.drops;
+        assertFalse(o.active());
+        o.set(DropOptions.Flag.ENABLED,true);
+        o.set(DropOptions.Flag.GLOW,true);
+        assertTrue(o.active());
+        o.range=88;
+        o.set(DropOptions.Rule.ITEMS,"APPLE，minecraft:apple  mod:gem");
+        o.set(DropOptions.Rule.QUALITY,"quality.legendary.name");
+        o.set(DropOptions.Rule.BOOKS,"");
+        assertEquals("minecraft:apple,mod:gem",String.join(",",o.rules.get(DropOptions.Rule.ITEMS)));
+        assertFalse(ToolSettings.live.drops.active());
+        assertFalse(ToolSettings.live.drops.rules.get(DropOptions.Rule.BOOKS).isEmpty());
+        draft.save();
+        ToolSettings.load(temp.getRoot());
+        assertTrue(ToolSettings.live.drops.same(o));
+        o.flags.clear();
+        o.set(DropOptions.Flag.ENABLED,true);
+        assertFalse(o.active());
+        assertTrue(ToolSettings.live.drops.active());
+    }
+
+    @Test public void badRuleLeavesPreviousFilterIntact() {
+        DropOptions o=new DropOptions(), defaults=new DropOptions();
+        for(String id:new String[]{"abc::d","!","a:b:c",String.join("",java.util.Collections.nCopies(260,"x"))}) {
+            try { o.set(DropOptions.Rule.ITEMS,id); fail(id); }
+            catch(IllegalArgumentException expected) { assertTrue(o.same(defaults)); }
+        }
+    }
+
     @Test public void actionDraftAndLimitAreIndependent() throws Exception {
         ToolSettings draft=ToolSettings.live.copy();
         assertTrue(draft.actions.isEmpty());

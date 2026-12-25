@@ -41,6 +41,34 @@ final class LockGrid {
         return f.get(msg);
     }
 
+    // A normal shift-click routes filters and portable disks into equipment slots first.
+    static boolean accessory(net.minecraft.inventory.Container box,ItemStack stack) {
+        com.raoulvdberge.refinedstorage.api.network.grid.IGrid grid=
+                ((com.raoulvdberge.refinedstorage.container.ContainerGrid)box).getGrid();
+        if(stack.getItem() instanceof com.raoulvdberge.refinedstorage.item.ItemFilter) return true;
+        if(grid instanceof com.raoulvdberge.refinedstorage.tile.grid.portable.IPortableGrid) {
+            net.minecraftforge.items.IItemHandler disk=
+                    ((com.raoulvdberge.refinedstorage.tile.grid.portable.IPortableGrid)grid).getDisk();
+            return disk.insertItem(0,stack.copy(),true).getCount()<stack.getCount();
+        }
+        return false;
+    }
+
+    static boolean smart(IMessage msg) {
+        if(!"MessageGridItemInsertInventory".equals(msg.getClass().getSimpleName())) return false;
+        Minecraft mc=Minecraft.getMinecraft();
+        if(!(mc.currentScreen instanceof GuiGrid) || mc.player==null) return true;
+        GuiGrid gui=(GuiGrid)mc.currentScreen;
+        if(!mc.player.inventory.getItemStack().isEmpty()) { if(ItemLocks.on(ToolSettings.Lock.NOTIFY)) ItemLocks.notice("emptyCursor"); return true; }
+        if(!block(msg)) return false;
+        try {
+            if(gui.getGrid().isActive() && gui.getGrid().getGridType()!=com.raoulvdberge.refinedstorage.api.network.grid.GridType.FLUID
+                    && gui.inventorySlots instanceof com.raoulvdberge.refinedstorage.container.ContainerGrid)
+                LockActions.queue(gui.inventorySlots,mc.player,(boolean)field(msg,"hotbar"));
+        } catch(ReflectiveOperationException | ClassCastException ignored) { ItemLocks.deny(true); }
+        return true;
+    }
+
     static boolean block(IMessage msg) {
         Minecraft mc=Minecraft.getMinecraft();
         if(!(mc.currentScreen instanceof GuiGrid) || mc.player==null) return false;
@@ -49,6 +77,7 @@ final class LockGrid {
         try {
             switch(msg.getClass().getSimpleName()) {
                 case "MessageGridItemInsertInventory":
+                    if(ItemLocks.locked(inv.getItemStack())) return true;
                     boolean hotbar=(boolean)field(msg,"hotbar");
                     for(int i=hotbar?0:9;i<(hotbar?9:36);i++)
                         if(ItemLocks.locked(inv.getStackInSlot(i))) return true;
