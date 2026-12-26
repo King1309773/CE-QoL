@@ -15,7 +15,7 @@ public final class SearchSupport {
 
     private static final class Characters {
         static final Map<Character,String> syllables = new ConcurrentHashMap<>();
-        static final boolean hasHECh = Loader.isModLoaded("hecharacters");
+
         static Method matches, getChar, readings;
         static Object dictionary;
         static {
@@ -84,6 +84,10 @@ public final class SearchSupport {
         if (!result.contains(normalized)) result.add(normalized);
     }
 
+    private static final class HeiOwner {
+        static final boolean external=Loader.isModLoaded("hecharacters");
+    }
+
     // HEI builds the search tree once. Never change jei.cfg or replace another mod's index.
     public static Object mode(Object original,char prefix) {
         if (prefix!='#' || !Feature.HEI_COMMENTS.enabled() || !(original instanceof Enum)) return original;
@@ -94,8 +98,14 @@ public final class SearchSupport {
     }
 
     public static Collection<String> names(Collection<String> original,char prefix) {
-        if (prefix!=0 || !Feature.HEI_PINYIN.enabled() || Characters.hasHECh || Characters.readings==null)
+        if (prefix!=0 || !Feature.HEI_PINYIN.enabled() || HeiOwner.external || Characters.readings==null)
             return original;
+        return withReadings(original);
+    }
+
+    // The HE Characters overlay does not index CE QoL's own screens.
+    static Collection<String> withReadings(Collection<String> original) {
+        if(Characters.readings==null) return original;
         List<String> result=null;
         for (String name:original) {
             StringBuilder full=null,initials=null;

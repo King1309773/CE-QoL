@@ -74,6 +74,12 @@ public final class ScriptedDropPlugin implements IModPlugin {
 
     @Override
     public void register(IModRegistry registry) {
+        try {
+            DropViewer.ingredients(java.util.Objects.requireNonNull(registry.getIngredientRegistry()));
+        } catch(RuntimeException | LinkageError incompatible) {
+            dev.rlcraftceaddons.ceqol.client.tools.DropShortcut.unavailableIngredients();
+            LOG.warn("CE QoL cannot read HEI/JEI item variants. Using the item registry.",incompatible);
+        }
         if (!Loader.isModLoaded("jeresources")) return;
         mobEggLookup = new MobEggLookup(lycanitesEggs);
         registry.addRecipeRegistryPlugin(mobEggLookup);
@@ -81,6 +87,7 @@ public final class ScriptedDropPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime runtime) {
+        DropViewer.attach(runtime);
         if (!Loader.isModLoaded("jeresources")) return;
         IRecipeRegistry registry = runtime.getRecipeRegistry();
         if (populated.get() == registry) {

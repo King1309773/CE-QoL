@@ -405,6 +405,12 @@ final class PersonalBackupScreen extends GuiScreen {
         if(value.isEmpty())return tr("emptyValue");
         if("true".equals(value)||"false".equals(value))return I18n.format("options."+("true".equals(value)?"on":"off"));
         if("containers.color".equals(key) || key.startsWith("mobs.") && key.endsWith("Color"))return String.format(java.util.Locale.ROOT,"#%06X",Integer.parseInt(value));
+        if(key.equals("drops.details")) return I18n.format("ceqol.tools.drops.filters",value.split(",").length);
+        if(key.equals("drops.disabledGroups")) {
+            List<String> groups=new ArrayList<>();
+            for(String group:value.split(",")) groups.add(I18n.format("ceqol.tools.drops."+group));
+            return String.join(", ",groups);
+        }
         if(key.equals("sounds.volume") || key.equals("camera.healthThreshold"))return value+"%";
         if(key.equals("mobs.labelPriority"))return I18n.format("ceqol.tools.mobs.order."+value);
         if(key.equals("menu.favorites")||key.equals("sounds.presets")) {

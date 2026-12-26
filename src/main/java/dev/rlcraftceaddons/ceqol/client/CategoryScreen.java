@@ -65,6 +65,7 @@ final class CategoryScreen extends GuiScreen {
         switch (e) {
             case MOB_DROP_SHORTCUT: key="key.ceqol.mob_drops"; break;
             case CONTAINER_GLOW: key="ceqol.tools.key"; break;
+            case DROP_HIGHLIGHT: key="ceqol.tools.drops.key"; break;
             case ITEM_LOCK: key="ceqol.tools.lock.key"; break;
             case CAMERA: case QUICK_POINT: case PLAN_BOOKS: key=e.titleKey; break;
             default: return null;

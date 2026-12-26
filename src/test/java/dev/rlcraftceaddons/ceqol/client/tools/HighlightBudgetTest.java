@@ -6,6 +6,17 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class HighlightBudgetTest {
+    @Test public void interpolatedBoundsTrackMovementAndSize() {
+        MobHighlights.Mark m=new MobHighlights.Mark(null,true,0,false,1,new MobOptions(),0);
+        net.minecraft.util.math.AxisAlignedBB raw=new net.minecraft.util.math.AxisAlignedBB(-1,2,3,4,5,6);
+        for(double pad:new double[]{.04,.10}) for(double delta:new double[]{0,.2,-.5,1}) {
+            net.minecraft.util.math.AxisAlignedBB expected=raw.grow(pad).offset(delta,-delta,delta);
+            assertEquals(expected,m.bounds(raw,pad,delta,-delta,delta));
+            assertSame(m.box,m.bounds(raw,pad,delta,-delta,delta));
+            assertEquals(raw.grow(1).grow(pad),m.bounds(raw.grow(1),pad,0,0,0));
+        }
+    }
+
     @Test public void stablePrefixMatchesFullSortWithTies() {
         Random r = new Random(163);
         NearestTargets<int[]> prefix = new NearestTargets<>(v -> v[0]);

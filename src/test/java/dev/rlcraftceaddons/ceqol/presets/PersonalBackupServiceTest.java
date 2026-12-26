@@ -531,6 +531,28 @@ public final class PersonalBackupServiceTest {
         assertEquals("false",options(service.exportCurrent()).getAsJsonObject("options").get("itemlock.TRASH").getAsString());
     }
 
+    @Test public void v13PreservesSurvivingFiltersAndUndoRestoresRemovedOnes() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        fields.addProperty("drops.SELF","true");
+        fields.addProperty("drops.disabledGroups","GEAR,BOOK");
+        fields.addProperty("drops.details","ITEMS|minecraft:diamond|ORE|4bc8ff|1||,BOOKS|minecraft:mending|BOOK|c078ff|2||");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        JsonObject saved=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals(fields,saved);
+        backup.addProperty("version",13);
+        for(String key:Arrays.asList("SELF","STAR","ARROWS","disabledGroups","details")) fields.remove("drops."+key);
+        fields.addProperty("drops.ITEMS","minecraft:apple");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
+        JsonObject live=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("true",live.get("drops.SELF").getAsString());
+        assertEquals("BOOKS|minecraft:mending|BOOK|c078ff|2||",live.get("drops.details").getAsString());
+        service.undo(service.previewUndo());
+        assertEquals(saved,options(service.exportCurrent()).get("options"));
+    }
+
     @Test public void oldLocksDoNotResetNewProtection() throws Exception {
         Path file=service.exportCurrent();
         JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
@@ -672,7 +694,7 @@ public final class PersonalBackupServiceTest {
     private void legacyHighlightRestore(int schema) throws Exception {
         Path file = service.exportCurrent();
         JsonObject backup = options(file);
-        assertEquals(13, backup.get("version").getAsInt());
+        assertEquals(14, backup.get("version").getAsInt());
         JsonObject fields = backup.getAsJsonObject("options");
         fields.addProperty("mobs.rareBox","false");
         fields.addProperty("mobs.championColor","255");

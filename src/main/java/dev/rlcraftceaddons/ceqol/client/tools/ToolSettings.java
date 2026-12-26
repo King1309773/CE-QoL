@@ -29,9 +29,7 @@ public final class ToolSettings {
         List<String> lines=new ArrayList<>();
         DropOptions o=live.drops;
         if(!o.on(DropOptions.Flag.ENABLED)) return lines;
-        if(!o.rules.get(DropOptions.Rule.QUALITY).isEmpty()
-                && !net.minecraftforge.fml.common.Loader.isModLoaded("qualitytools"))
-            lines.add(DropScreen.tr("noQuality"));
+        DropHealth.warnings(lines,o);
         if(o.on(DropOptions.Flag.LOCKED) && !live.locks.contains(Lock.ENABLED))
             lines.add(DropScreen.tr("noLocks"));
         List<String> missing=o.missing();
@@ -168,6 +166,18 @@ public final class ToolSettings {
                 && wearLimit==other.wearLimit && healthThreshold == other.healthThreshold
                 && anvil == other.anvil && locks.equals(other.locks) && soundVolume == other.soundVolume && mute == other.mute && muteAegis == other.muteAegis
                 && muteAnvil == other.muteAnvil && sounds.equals(other.sounds) && presets.equals(other.presets);
+    }
+
+    // Validate the snapshot read by the atomic writer, not an earlier, independent file read.
+    static void saveDrops(ToolSettings before,DropOptions after) throws IOException {
+        if(live!=before) throw new IOException("Tools changed during shortcut input");
+        ToolSettings draft=before.copy();
+        draft.drops.copyFrom(after);
+        ConfigFileStore.write(file,cfg->{
+            if(!before.same(read(cfg))) throw new IllegalStateException("Tool configuration changed on disk");
+            draft.write(cfg);
+        },cfg->draft.same(read(cfg)));
+        live=draft;
     }
 
     void save() throws IOException {

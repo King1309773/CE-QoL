@@ -98,7 +98,7 @@ final class SettingsSearch {
         TOOL_PAGE(TOOLS, "实用工具 tools"),
         FEATURE_PAGE(FEATURES, "功能开关 switches feature settings"),
         COMPAT_PAGE(COMPATIBILITY, "兼容检查 接管 依赖 冲突 重复 compatibility diagnostics"),
-        DROP_HIGHLIGHT("ceqol.tools.drops.title", TOOLS, 10, "重要掉落物高亮 物品 地面 战利品 附魔书 品质 锁定 提醒 发光 loot drops"),
+        DROP_HIGHLIGHT("ceqol.tools.drops.title", TOOLS, 10, "重要掉落物高亮 重要物品 掉落提醒 快捷添加 搜索 地面 战利品 附魔书 品质 锁定 提醒 发光 loot drops"),
         ITEM_LOCK("ceqol.tools.lock.title", TOOLS, 9, "物品保护锁 锁定名单 耐久预警 防损坏 智能存入 跟随 上锁 解锁 防误丢 垃圾槽 重铸材料 快捷转移 RS TrashSlot Refined Storage item lock"),
         MOB_PERFORMANCE("ceqol.tools.mobs.performance", TOOLS, 7,
                 "高亮性能 预设 均衡 标签避让 重叠 发光距离 发光数量 分类显示 方框颜色 标签优先级 视野优先 星级优先 glow range limit label overlap performance color priority");

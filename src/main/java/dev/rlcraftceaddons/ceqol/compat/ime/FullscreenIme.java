@@ -60,7 +60,8 @@ public final class FullscreenIme {
 
     private static boolean supported(GuiScreen screen) {
         String name = screen.getClass().getName();
-        return screen instanceof GuiChat || name.startsWith("xaero.")
+        return screen instanceof GuiChat || screen instanceof dev.rlcraftceaddons.ceqol.client.tools.DropPicker
+                || screen instanceof dev.rlcraftceaddons.ceqol.client.tools.DropScreen || name.startsWith("xaero.")
                 || name.equals("net.blay09.mods.waystones.client.gui.GuiEditWaystone")
                 || name.equals("com.raoulvdberge.refinedstorage.gui.grid.GuiGrid");
     }

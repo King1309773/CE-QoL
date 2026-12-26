@@ -20,7 +20,7 @@ final class DropHighlights {
     void reset(boolean worldChanged) {
         first=null;
         nearest.clear();
-        if(worldChanged) { seen.clear(); nextSound=0; }
+        if(worldChanged) { seen.clear(); DropTosses.clear(); nextSound=0; }
     }
     void begin(int now,DropOptions o) {
         reset(false);
@@ -32,10 +32,24 @@ final class DropHighlights {
         ItemStack stack=item.getItem();
         if(stack.isEmpty()) return;
         boolean locked=options.on(LOCKED) && ItemLocks.locked(stack);
-        if(!locked && !options.matches(stack)) return;
-        Mark candidate=new Mark(item,locked,Math.sqrt(sq),options,order++);
-        nearest.offer(candidate,LIMIT);
-        if((options.on(ALERT) || options.on(SOUND)) && seen.first(item.getUniqueID(),tick)) {
+        int color=locked?0xff6050:options.color(stack);
+        if(color<0) return;
+        boolean fresh=(options.on(ALERT) || options.on(SOUND)) && seen.first(item.getUniqueID(),tick);
+        if(fresh && options.extras.contains(DropOptions.Extra.SELF)
+                && DropTosses.consume(item,Minecraft.getSystemTime())) fresh=false;
+        int limit=options.on(BOX) || options.on(LABEL) || options.extras.contains(DropOptions.Extra.ARROWS) ? LIMIT : options.on(GLOW) ? GLOWS : 0;
+        double distance=Math.sqrt(sq);
+        if(!fresh) {
+            if(limit==0) return;
+            if(nearest.size()>=limit) {
+                Mark last=nearest.get(limit-1);
+                boolean lastLocked=last.priority<0;
+                if(locked==lastLocked ? distance>=last.distance : lastLocked) return;
+            }
+        }
+        Mark candidate=new Mark(item,locked,distance,options,order++,color);
+        nearest.offer(candidate,limit);
+        if(fresh) {
             if(first==null || candidate.compareTo(first)<0) first=candidate;
             arrivals++;
         }
@@ -44,7 +58,7 @@ final class DropHighlights {
         for(int i=0;i<nearest.size();i++) {
             Mark m=nearest.get(i);
             if(m.showGlow && i<GLOWS) MobGlow.item(m.mob);
-            if(m.showLabel || m.color>=0) marks.add(m);
+            if(m.showLabel || m.color>=0 || options.extras.contains(DropOptions.Extra.ARROWS)) marks.add(m);
         }
         if(first!=null) {
             if(options.on(ALERT)) {

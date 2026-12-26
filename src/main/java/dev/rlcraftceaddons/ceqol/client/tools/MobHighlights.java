@@ -32,6 +32,9 @@ public final class MobHighlights {
     private final List<EntityLiving> nearby = new ArrayList<>();
     private final Set<EntityLiving> blights = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<ResourceLocation> rareIds=new HashSet<>();
+    // EntityList.getKey(Entity) delegates to getKey(entity.getClass()) in 1.12.2.
+    // Cache only registry membership, never dynamic traits such as profession or rank.
+    private final Map<Class<?>,Boolean> rareClasses=new IdentityHashMap<>();
     private World world;
     private MobOptions options;
     private int tick;
@@ -39,6 +42,7 @@ public final class MobHighlights {
     private final NearestTargets<Mark> closest = new NearestTargets<>(m -> m.distance);
     private final PriorityQueue<Mark> candidates = new PriorityQueue<>();
     private int drawnLabels;
+    private final DropArrows arrows=new DropArrows();
     private final LabelLayout layout = new LabelLayout(LABEL_LIMIT);
     private final FloatBuffer model = GLAllocation.createDirectFloatBuffer(16);
     private final FloatBuffer projection = GLAllocation.createDirectFloatBuffer(16);
@@ -58,12 +62,23 @@ public final class MobHighlights {
 
         final Entity mob;
         final int color;
+        int ink=0xffffff;
         final double distance;
         final boolean rare,blight;
         final int stars;
         String text;
         int textWidth=-1;
         AxisAlignedBB box;
+
+        // Use the same interpolation as grow(...).offset(...), with no intermediate boxes.
+        AxisAlignedBB bounds(AxisAlignedBB raw,double pad,double x,double y,double z) {
+            double left=raw.minX-pad+x, bottom=raw.minY-pad+y, front=raw.minZ-pad+z;
+            double right=raw.maxX+pad+x, top=raw.maxY+pad+y, back=raw.maxZ+pad+z;
+            if(box==null || box.minX!=left || box.minY!=bottom || box.minZ!=front
+                    || box.maxX!=right || box.maxY!=top || box.maxZ!=back)
+                box=new AxisAlignedBB(left,bottom,front,right,top,back);
+            return box;
+        }
 
         Mark(EntityLiving mob, boolean rare, int stars, boolean blight, double distance, MobOptions options, int order) {
             this.mob = mob;
@@ -83,12 +98,13 @@ public final class MobHighlights {
             this.rare=rare;this.stars=stars;this.blight=blight;
         }
 
-        Mark(EntityItem item,boolean locked,double distance,DropOptions o,int order) {
+        Mark(EntityItem item,boolean locked,double distance,DropOptions o,int order,int tint) {
             mob=item; this.distance=distance; this.order=order;
             rare=blight=tagRare=tagBlight=false;
             stars=tagStars=0;
             priority=locked?-100:0;
-            color=o.on(DropOptions.Flag.BOX)?(locked?0xff6050:0xffce46):-1;
+            ink=tint;
+            color=o.on(DropOptions.Flag.BOX)?ink:-1;
             showLabel=o.on(DropOptions.Flag.LABEL);
             showGlow=o.on(DropOptions.Flag.GLOW);
         }
@@ -96,7 +112,7 @@ public final class MobHighlights {
         String label() {
             if(text==null && mob instanceof EntityItem) {
                 ItemStack s=((EntityItem)mob).getItem();
-                text=(priority==-100?"§c":"§6")+s.getDisplayName()+" §f×"+s.getCount()+" §7"+Math.round(distance)+"m";
+                text=s.getDisplayName()+" §f×"+s.getCount()+" §7"+Math.round(distance)+"m";
             }
             if (text==null) text=format(tagRare,tagStars,tagBlight);
             return text;
@@ -123,8 +139,8 @@ public final class MobHighlights {
         boolean items=loot.active(), creatures=current.active();
         World next = (items || creatures) && mc.player != null ? mc.world : null;
         if (world != next || options != current) {
-            if (world != next) sightings.clear();
-            drops.reset(world!=next);
+            if (world != next || !creatures) sightings.clear();
+            drops.reset(world!=next || !items);
             boxesEnabled=creatures && current.boxes || items && loot.on(DropOptions.Flag.BOX);
             labelsEnabled=creatures && current.labels || items && loot.on(DropOptions.Flag.LABEL);
             world = next;
@@ -133,6 +149,7 @@ public final class MobHighlights {
             marks.clear();
             closest.clear();
             rareIds.clear();
+            rareClasses.clear();
             if(world!=null && options.rare) for(String id:options.ids())
                 rareIds.add(new ResourceLocation(id));
             if (world == null) tick = 0;
@@ -142,7 +159,7 @@ public final class MobHighlights {
         MobGlow.reset(options);
         marks.clear();
         closest.clear();
-        if(tick%100==1) sightings.expire(tick);
+        if(creatures && tick%100==1) sightings.expire(tick);
         if(items) drops.begin(tick,loot);
         // The marker can appear after its owner, or anywhere in the loaded list.
         boolean checkBlight=options.blight && MobTraits.blights();
@@ -171,9 +188,10 @@ public final class MobHighlights {
                 else classify((EntityLiving)e, sq, false);
             }
             // Markers can follow their owners. Revisit only in-range living candidates, in list order.
+            boolean marked=!blights.isEmpty();
             for(int i=0;i<nearby.size();i++) {
                 EntityLiving mob=nearby.get(i);
-                classify(mob,distances[i],blights.contains(mob));
+                classify(mob,distances[i],marked && blights.contains(mob));
             }
         } finally {
             nearby.clear();
@@ -220,13 +238,30 @@ public final class MobHighlights {
         if (options.selected.contains(Rare.LIBRARIAN) && mob instanceof EntityVillager
                 && ((EntityVillager)mob).getProfessionForge() != null
                 && "minecraft:librarian".equals(String.valueOf(((EntityVillager)mob).getProfessionForge().getRegistryName()))) return true;
-        ResourceLocation id = EntityList.getKey(mob);
-        return id != null && rareIds.contains(id);
+        if(rareIds.isEmpty()) return false;
+        Boolean known=rareClasses.get(mob.getClass());
+        if(known!=null) return known;
+        ResourceLocation id=EntityList.getKey(mob);
+        boolean included=id!=null && rareIds.contains(id);
+        rareClasses.put(mob.getClass(),included);
+        return included;
+    }
+
+    @SubscribeEvent
+    public void overlay(net.minecraftforge.client.event.RenderGameOverlayEvent.Post event) {
+        if(event.getType()!=net.minecraftforge.client.event.RenderGameOverlayEvent.ElementType.ALL) return;
+        Minecraft mc=Minecraft.getMinecraft();
+        if(world==mc.world && mc.currentScreen==null && !mc.gameSettings.hideGUI && options==ToolSettings.live.mobs)
+            arrows.draw(event.getResolution());
+        arrows.clear();
     }
 
     @SubscribeEvent
     public void render(RenderWorldLastEvent event) {
-        if (marks.isEmpty() || options != ToolSettings.live.mobs || (!boxesEnabled && !labelsEnabled)) return;
+        arrows.clear();
+        DropOptions loot=ToolSettings.live.drops;
+        boolean point=loot.on(DropOptions.Flag.ENABLED) && loot.extras.contains(DropOptions.Extra.ARROWS);
+        if (marks.isEmpty() || options != ToolSettings.live.mobs || (!boxesEnabled && !labelsEnabled && !point)) return;
         Minecraft mc = Minecraft.getMinecraft();
         Entity eye = mc.getRenderViewEntity();
         if (world != mc.world || eye == null || mc.gameSettings.hideGUI) return;
@@ -234,23 +269,23 @@ public final class MobHighlights {
         if (boxesEnabled) OutlineBatch.draw(eye,partial,batch -> {
             for (Mark mark : marks) {
                 Entity e=mark.mob;
-                mark.box=null;
-                if (mark.color<0 || !alive(e)) continue;
-                mark.box=e.getEntityBoundingBox().grow(e instanceof EntityItem?.10:.04).offset(
+                if(mark.color<0) continue;
+                if(!alive(e)) { mark.box=null;continue; }
+                mark.bounds(e.getEntityBoundingBox(),e instanceof EntityItem?.10:.04,
                         (e.lastTickPosX-e.posX)*(1-partial), (e.lastTickPosY-e.posY)*(1-partial),
                         (e.lastTickPosZ-e.posZ)*(1-partial));
                 batch.box(mark.box,mark.color,.85f);
             }
         });
         drawnLabels=0;
-        if (labelsEnabled) drawLabels(mc, eye, partial);
+        if (labelsEnabled || point) drawLabels(mc, eye, partial,point);
     }
 
     private boolean alive(Entity e) {
         return e.isEntityAlive() && world.getEntityByID(e.getEntityId())==e;
     }
 
-    private void drawLabels(Minecraft mc, Entity eye, float partial) {
+    private void drawLabels(Minecraft mc, Entity eye, float partial,boolean point) {
         RenderManager rm = mc.getRenderManager();
         double x = eye.lastTickPosX + (eye.posX-eye.lastTickPosX)*partial;
         double y = eye.lastTickPosY + (eye.posY-eye.lastTickPosY)*partial;
@@ -262,16 +297,21 @@ public final class MobHighlights {
         // Select labels using this frame's camera. Glow has its own, player-relative budget.
         for (Mark mark : marks) {
             Entity e=mark.mob;
-            if (!mark.showLabel || !alive(e)) continue;
+            boolean arrow=point && e instanceof EntityItem;
+            if(!mark.showLabel && !arrow) continue;
+            // A drawn outline has already validated this entity in this render pass.
+            if(boxesEnabled && mark.color>=0 ? mark.box==null : !alive(e)) continue;
             AxisAlignedBB box=e.getEntityBoundingBox();
             mark.dx=(box.minX+box.maxX)*.5-x+(e.lastTickPosX-e.posX)*(1-partial);
             mark.dy=box.maxY-y+.24+(e.lastTickPosY-e.posY)*(1-partial);
             mark.dz=(box.minZ+box.maxZ)*.5-z+(e.lastTickPosZ-e.posZ)*(1-partial);
-            if (layout.onScreen(mark.dx,mark.dy,mark.dz)) candidates.offer(mark);
+            if(arrow) arrows.offer(layout,mark.dx,mark.dy-.24-(box.maxY-box.minY)*.5,mark.dz,mark.ink);
+            if (mark.showLabel && layout.onScreen(mark.dx,mark.dy,mark.dz)) candidates.offer(mark);
         }
         if (candidates.isEmpty()) return;
         GlStateManager.disableDepth();
         GlStateManager.depthMask(false);
+        boolean avoid=options.avoidOverlap || ToolSettings.live.drops.on(DropOptions.Flag.ENABLED);
         try {
             while (drawnLabels<LABEL_LIMIT && !candidates.isEmpty()) {
                 Mark mark=candidates.poll();
@@ -279,7 +319,7 @@ public final class MobHighlights {
                 double dx=mark.dx, dy=mark.dy, dz=mark.dz;
                 String text = mark.label();
                 if (mark.textWidth < 0) mark.textWidth = mc.fontRenderer.getStringWidth(text);
-                if ((options.avoidOverlap || ToolSettings.live.drops.on(DropOptions.Flag.ENABLED)) && !layout.accept(dx, dy, dz, scale, mark.textWidth, mc.fontRenderer.FONT_HEIGHT))
+                if (avoid && !layout.accept(dx, dy, dz, scale, mark.textWidth, mc.fontRenderer.FONT_HEIGHT))
                     continue;
                 drawnLabels++;
                 GlStateManager.pushMatrix();
@@ -288,7 +328,7 @@ public final class MobHighlights {
                     GlStateManager.rotate(-rm.playerViewY,0,1,0);
                     GlStateManager.rotate(pitch,1,0,0);
                     GlStateManager.scale(-scale,-scale,scale);
-                    mc.fontRenderer.drawStringWithShadow(text,-mark.textWidth/2f,-10,0xffffff);
+                    mc.fontRenderer.drawStringWithShadow(text,-mark.textWidth/2f,-10,mark.ink);
                 } finally {
                     GlStateManager.popMatrix();
                 }

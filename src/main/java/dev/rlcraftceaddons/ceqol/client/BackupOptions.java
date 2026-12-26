@@ -86,7 +86,8 @@ public final class BackupOptions {
             String key=category+"."+prop.getName();
             String s=fields.get(key);
             if(s==null) throw new IOException("Missing "+key);
-            if(prop.isList()) prop.set(list(s)); else prop.set(s);
+            if("drops.details".equals(key)) prop.set(s.isEmpty()?new String[0]:s.split(",",-1));
+            else if(prop.isList()) prop.set(list(s)); else prop.set(s);
         }
         if("true".equals(fields.get("containers.enabled")) && fields.get("containers.blocks").isEmpty())
             throw new IOException("Empty container list");
@@ -98,7 +99,7 @@ public final class BackupOptions {
     }
 
     public static BackupOptions decode(JsonObject document) throws IOException {
-        return decode(document, 13);
+        return decode(document, 14);
     }
 
     // Validate each legacy schema but leave settings added later out of the restore plan.
@@ -110,7 +111,7 @@ public final class BackupOptions {
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
             }
-            if (version < 13) {
+            if (version < 14) {
                 Map<String,String> migrated = new LinkedHashMap<>(values);
                 Map<String,String> defaults = encodeTools(new ToolSettings());
                 List<Feature> addedFeatures = new ArrayList<>();
@@ -125,7 +126,8 @@ public final class BackupOptions {
                 if(version==11) Collections.addAll(added,"itemlock.SMART","itemlock.FOLLOW",
                         "itemlock.WARN","itemlock.PREVENT","itemlock.limit");
                 for(String key:defaults.keySet()) {
-                    if(key.startsWith("drops.") || version<11 && key.startsWith("itemlock.") || version<10 && key.startsWith("camera.")) added.add(key);
+                    if(version<13 && key.startsWith("drops.") || Arrays.asList("drops.SELF","drops.ARROWS",
+                            "drops.STAR","drops.details","drops.disabledGroups").contains(key) || version<11 && key.startsWith("itemlock.") || version<10 && key.startsWith("camera.")) added.add(key);
                 }
                 if (version < 9) added.add("sounds.volume");
                 if (version == 4) Collections.addAll(added,"mobs.glowRange","mobs.glowLimit","mobs.avoidOverlap");
@@ -201,11 +203,31 @@ public final class BackupOptions {
         }
     }
 
+    // Legacy imports and partial undo can replace one list without replacing its filters.
+    private static void retainDropFilters(Map<String,String> values) {
+        String details=values.get("drops.details");
+        if(details==null || details.isEmpty()) return;
+        Map<String,String> rows=new HashMap<>();
+        for(String row:details.split(",")) {
+            int end=row.indexOf('|',row.indexOf('|')+1);
+            rows.put(row.substring(0,end),row);
+        }
+        List<String> retained=new ArrayList<>();
+        for(String kind:Arrays.asList("ITEMS","QUALITY","BOOKS")) {
+            for(String id:values.get("drops."+kind).split(",")) {
+                String row=rows.get(kind+"|"+id);
+                if(row!=null) retained.add(row);
+            }
+        }
+        values.put("drops.details",String.join(",",retained));
+    }
+
     public static Plan select(File dir,BackupOptions imported,Set<Group> selected) throws IOException {
         if(imported==null || Collections.disjoint(selected,EnumSet.range(Group.FEATURES,Group.PINS)))return null;
         BackupOptions before=capture(dir);
         Map<String,String> values=new LinkedHashMap<>(before.fields);
         imported.fields.forEach((k,v)->{if(selected.contains(group(k))) values.put(k,v);});
+        retainDropFilters(values);
         return new Plan(before,new BackupOptions(values));
     }
 
@@ -221,6 +243,7 @@ public final class BackupOptions {
         if("true".equals(values.get("containers.enabled")) && values.get("containers.blocks").isEmpty()) {
             for(String key:Arrays.asList("containers.enabled","containers.blocks"))values.put(key,live.fields.get(key));
         }
+        retainDropFilters(values);
         return new Plan(live,new BackupOptions(values));
     }
 }

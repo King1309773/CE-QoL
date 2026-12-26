@@ -73,6 +73,7 @@ public final class ShortcutCheck {
             case "key.ceqol.mob_drops":
             case "key.ceqol.recent_mob_drops":
             case "ceqol.tools.key":
+            case "ceqol.tools.drops.key":
             case "ceqol.tools.lock.key":
             case "ceqol.tools.PLAN":
             case "ceqol.tools.CAMERA":

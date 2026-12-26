@@ -6,9 +6,11 @@ import java.util.*;
 final class MobSightings {
     private static final int FORGET_TICKS = 20 * 60;
     private final Map<UUID, Integer> seen = new HashMap<>();
+    private Integer stamp;
 
     boolean first(UUID id, int tick) {
-        Integer last = seen.put(id, tick);
+        if(stamp==null || stamp.intValue()!=tick) stamp=tick;
+        Integer last = seen.put(id, stamp);
         return last == null || tick - last >= FORGET_TICKS;
     }
 

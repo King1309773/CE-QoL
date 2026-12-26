@@ -63,7 +63,7 @@ final class LabelLayout {
         return true;
     }
 
-    private double dot(int row, double x, double y, double z) {
+    double dot(int row, double x, double y, double z) {
         return matrix[row]*x + matrix[row+4]*y + matrix[row+8]*z + matrix[row+12];
     }
 }

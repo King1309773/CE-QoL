@@ -18,6 +18,14 @@ public class ShortcutCheckTest {
         return row.apply(keys,editor,row.suggestion,row.modifier,Collections.emptyList(),true);
     }
 
+    @Test public void importantDropShortcutParticipatesInConflictCheck() {
+        KeyBinding add=key("ceqol.tools.drops.key",38),other=key("test.second",38);
+        List<ShortcutCheck> rows=ShortcutCheck.scan(new KeyBinding[]{add,other});
+        assertEquals(1,rows.size());
+        assertSame(add,rows.get(0).binding);
+        assertFalse(rows.get(0).conflicts.isEmpty());
+    }
+
     @Test public void tabConflictCountsOneActionAndProtectsOtherKeys() {
         KeyBinding tab=key("key.sdtemperaturehud.analysis",15), players=key("tmp.players",15),rs=key("tmp.search",15);
         KeyBinding[] keys={players,tab,null,rs,rs,tab,key("ceqol.tools.POINT",0)};

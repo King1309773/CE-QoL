@@ -26,6 +26,54 @@ public class ToolSettingsTest {
         home.set(null,oldHome);
         ToolSettings.live = new ToolSettings();
     }
+    @Test public void shortcutWritesOnceAfterQuietPeriodAndHandlesMissingFile() throws Exception {
+        net.minecraft.init.Bootstrap.register();
+        DropEdits edits=new DropEdits();
+        net.minecraft.item.ItemStack apple=new net.minecraft.item.ItemStack(net.minecraft.init.Items.APPLE);
+        assertTrue(edits.add(apple));
+        assertFalse(edits.add(apple));
+        assertFalse(ToolSettings.live.drops.matches(apple));
+        for(int i=1;i<6;i++) assertFalse(edits.due());
+        assertTrue(edits.due());
+        assertEquals(1,edits.flush());
+        assertEquals(0,edits.flush());
+        assertTrue(ToolSettings.live.drops.matches(apple));
+        assertFalse(edits.add(apple));
+        assertFalse(edits.pending());
+        assertEquals(0,edits.flush());
+        ToolSettings.load(temp.getRoot());
+        assertTrue(ToolSettings.live.drops.matches(apple));
+    }
+
+    @Test public void shortcutDoesNotOverwriteExternalChanges() throws Exception {
+        net.minecraft.init.Bootstrap.register();
+        ToolSettings.live.copy().save();
+        DropEdits edits=new DropEdits();
+        net.minecraft.item.ItemStack apple=new net.minecraft.item.ItemStack(net.minecraft.init.Items.APPLE);
+        assertTrue(edits.add(apple));
+        File file=new File(temp.getRoot(),"ceqol-tools.cfg");
+        ToolSettings other=ToolSettings.live.copy();
+        other.drops.range=100;
+        dev.rlcraftceaddons.ceqol.config.ConfigFileStore.write(file,other::write,c->ToolSettings.read(c).drops.range==100);
+        byte[] expected=Files.readAllBytes(file.toPath());
+        try { edits.flush();fail(); } catch(java.io.IOException expectedFailure) { }
+        assertFalse(edits.pending());
+        assertFalse(ToolSettings.live.drops.matches(apple));
+        assertArrayEquals(expected,Files.readAllBytes(file.toPath()));
+    }
+
+    @Test public void shortcutAbortsIfAnotherScreenPublishedChanges() throws Exception {
+        net.minecraft.init.Bootstrap.register();
+        DropEdits edits=new DropEdits();
+        assertTrue(edits.add(new net.minecraft.item.ItemStack(net.minecraft.init.Items.APPLE)));
+        ToolSettings changed=ToolSettings.live.copy();
+        changed.drops.range=76;
+        changed.save();
+        try { edits.flush();fail(); } catch(java.io.IOException expectedFailure) { }
+        assertEquals(76,ToolSettings.live.drops.range);
+        assertFalse(edits.pending());
+    }
+
     @Test public void dropDraftIsIndependentAndPersists() throws Exception {
         ToolSettings draft=ToolSettings.live.copy();
         DropOptions o=draft.drops;

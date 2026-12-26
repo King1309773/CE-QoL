@@ -97,12 +97,16 @@ public final class ItemLocks {
         return gui.getClass().getName().equals(GRID);
     }
 
+    static ItemStack hovered(GuiContainer gui) {
+        Slot slot=gui.getSlotUnderMouse();
+        return slot!=null ? slot.getStack() : grid(gui) ? LockGrid.hovered(gui) : ItemStack.EMPTY;
+    }
+
     private static void toggle(GuiContainer gui) {
         if(!on(ENABLED)) return;
         if(book==null) { notice(failed?"loadError":"unavailable"); return; }
         if(book.readOnly()) { notice("recovered"); return; }
-        Slot slot=gui.getSlotUnderMouse();
-        ItemStack stack=slot!=null ? slot.getStack() : grid(gui) ? LockGrid.hovered(gui) : ItemStack.EMPTY;
+        ItemStack stack=hovered(gui);
         if(stack.isEmpty() || stack.getItem().getRegistryName()==null) { notice("point"); return; }
         try {
             boolean added=book.toggle(stack.getItem().getRegistryName().toString(),LockBook.damage(stack),stack.getTagCompound());
@@ -121,9 +125,9 @@ public final class ItemLocks {
 
     // Both focus changes and rendered fields, including overlay search boxes outside the GUI class.
     public static void observe(GuiTextField field) {
-        if(!field.isFocused() || !field.getVisible() || !on(ENABLED)) return;
+        if(!field.isFocused() || !field.getVisible() || (!on(ENABLED) && !DropShortcut.bound())) return;
         GuiScreen gui=Minecraft.getMinecraft().currentScreen;
-        if(gui instanceof GuiContainer) {
+        if(gui!=null) {
             inputScreen=new WeakReference<>(gui);
             inputField=new WeakReference<>(field);
         }
@@ -173,9 +177,13 @@ public final class ItemLocks {
     }
 
     public static boolean drop(boolean all) {
-        if(!on(all?STACK:DROP)) return false;
+        if(!on(all?STACK:DROP) && !DropTosses.enabled()) return false;
         EntityPlayer player=Minecraft.getMinecraft().player;
-        return player!=null && deny(locked(player.getHeldItemMainhand()));
+        if(player==null) return false;
+        ItemStack held=player.getHeldItemMainhand();
+        if(on(all?STACK:DROP) && deny(locked(held))) return true;
+        DropTosses.record(player,held);
+        return false;
     }
 
     static ItemStack at(Container container,int index) {
@@ -183,15 +191,20 @@ public final class ItemLocks {
     }
 
     public static boolean click(int index,int button,ClickType type,EntityPlayer player) {
-        if(book==null || book.empty() || !on(ENABLED) || player==null) return false;
+        boolean guarding=book!=null && !book.empty() && on(ENABLED);
+        if(player==null || !guarding && !DropTosses.enabled()) return false;
         Container box=player.openContainer;
         if(box==null) return false;
         ItemStack cursor=player.inventory.getItemStack();
+        if(type==ClickType.THROW && index>=0 || index==-999 && type==ClickType.PICKUP) {
+            ItemStack thrown=index==-999?cursor:at(box,index);
+            if(guarding && on(index==-999?OUTSIDE:button==0?DROP:STACK) && deny(locked(thrown))) return true;
+            DropTosses.record(player,thrown);
+            return false;
+        }
+        if(!guarding) return false;
         if(on(FOLLOW) && index==2 && box instanceof ContainerRepair && (type==ClickType.PICKUP
                 || type==ClickType.QUICK_MOVE || type==ClickType.SWAP)) LockActions.anvil(box,player);
-        if(type==ClickType.THROW && index>=0)
-            return on(button==0?DROP:STACK) && deny(locked(at(box,index)));
-        if(index==-999 && type==ClickType.PICKUP) return on(OUTSIDE) && deny(locked(cursor));
         // Vanilla may drop the displaced stack if a limited slot splits the hotbar stack.
         if(type==ClickType.SWAP && index>=0 && index<box.inventorySlots.size() && button>=0 && button<9
                 && (on(DROP) || on(STACK)) && locked(at(box,index))) {
