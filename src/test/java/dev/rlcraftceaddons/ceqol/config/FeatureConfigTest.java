@@ -31,11 +31,42 @@ public class FeatureConfigTest {
         for (Feature feature : Feature.values()) feature.activate(feature.defaultEnabled);
     }
 
+    @Test public void championFixIsIndependentAndOptInOnUpgrade() throws Exception {
+        File file=new File(directory.getRoot(),FeatureConfig.FILE_NAME);
+        Files.write(file.toPath(),"features {\n    B:lycanitesDrops=false\n}\n".getBytes(StandardCharsets.UTF_8));
+        FeatureConfig config=new FeatureConfig(file);
+        EnumSet<Feature> initial=config.saved(), on=config.saved();
+        assertFalse(Feature.LYCANITES_DROPS.enabled());
+        assertTrue(on.add(Feature.LYCANITES_CHAMPIONS));
+        config.save(on);
+        assertTrue(Feature.LYCANITES_CHAMPIONS.enabled());
+        assertFalse(Feature.LYCANITES_DROPS.enabled());
+        assertEquals(on,new FeatureConfig(file).saved());
+        config.save(initial);
+        assertFalse(Feature.LYCANITES_CHAMPIONS.enabled());
+        assertEquals(initial,new FeatureConfig(file).saved());
+    }
+
+    @Test public void miningResyncCanBeDisabledAndReenabledWithoutRestart() throws Exception {
+        File file=new File(directory.getRoot(),FeatureConfig.FILE_NAME);
+        FeatureConfig config=new FeatureConfig(file);
+        EnumSet<Feature> enabled=config.saved();
+        assertTrue(enabled.remove(Feature.MINING_RESYNC));
+        config.save(enabled);
+        assertFalse(Feature.MINING_RESYNC.enabled());
+        config=new FeatureConfig(file);
+        assertEquals(enabled,config.saved());
+        enabled.add(Feature.MINING_RESYNC);
+        config.save(enabled);
+        assertTrue(Feature.MINING_RESYNC.enabled());
+    }
+
     @Test public void missingConfigUsesDefaultsAndSavingOnlyActivatesLiveChanges() throws Exception {
         File path = new File(directory.getRoot(), FeatureConfig.FILE_NAME);
         FeatureConfig config = new FeatureConfig(path);
         EnumSet<Feature> edited = config.saved();
         assertEquals(expectedDefaults(), edited);
+        assertFalse(Feature.LYCANITES_CHAMPIONS.enabled());
         assertFalse(Feature.QUALITY_TARGET_PROTECTION.enabled());
         assertFalse(Feature.FULLSCREEN_IME.enabled());
         assertFalse(Feature.TEMPERATURE_WARNINGS_ONLY.enabled());
@@ -112,6 +143,7 @@ public class FeatureConfigTest {
         Files.write(path.toPath(), "features {\n B:qualityTargetNotice=false\n}\n".getBytes(StandardCharsets.UTF_8));
         FeatureConfig config = new FeatureConfig(path);
         assertFalse(config.saved().contains(Feature.QUALITY_TARGET_PROTECTION));
+        assertFalse(Feature.LYCANITES_CHAMPIONS.enabled());
         assertFalse(Feature.QUALITY_TARGET_PROTECTION.enabled());
         EnumSet<Feature> edited = config.saved();
         edited.add(Feature.QUALITY_TARGET_PROTECTION);
@@ -169,6 +201,12 @@ public class FeatureConfigTest {
         result.remove(Feature.WARN_GORGON);
         result.remove(Feature.WARN_ELDER);
         result.remove(Feature.SCROLL_TOOLTIPS);
+        result.remove(Feature.RS_HOTBAR);
+        result.remove(Feature.RS_CONFIRM);
+        result.remove(Feature.LYCANITES_CHAMPIONS);
+        result.remove(Feature.RAGE_FIX);
+        result.remove(Feature.SENSES_FIX);
+        result.remove(Feature.LYCANITES_INCONTROL);
         return result;
     }
 }

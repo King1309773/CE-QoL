@@ -45,7 +45,13 @@ public final class CameraSettingsScreen extends GuiScreen {
                 addButton(new ConfigButton(7,left+span-22,y(i),22,18,"+")).enabled =
                         draft.blockLowHealth && draft.healthThreshold<99;
             } else {
-                addButton(new ConfigButton(i,left,y(i),span,18,text(i)).toggle(values[i]));
+                addButton(new ConfigButton(i,left,y(i),i==0?span-108:span,18,text(i)).toggle(values[i]));
+                if(i==0) {
+                    net.minecraft.client.settings.KeyBinding key=QuickActions.key(ToolSettings.Action.CAMERA);
+                    if(key!=null) addButton(new ConfigButton(10,left+span-104,y(0),104,18,I18n.format("ceqol.tools.bind",
+                            key.getKeyCode()==0?I18n.format("ceqol.tools.unbound"):key.getDisplayName())))
+                            .packedFGColour=key.getKeyCode()==0?0xffd073:0xdddddd;
+                }
             }
         }
         int half = (span-4)/2;
@@ -67,10 +73,12 @@ public final class CameraSettingsScreen extends GuiScreen {
                 draft.healthThreshold = Math.max(1, Math.min(99, draft.healthThreshold+delta));
                 break;
             case 8:
-                try { draft.save(); }
+                boolean enabled=!ToolSwitch.CAMERA.enabled() && draft.actions.contains(ToolSettings.Action.CAMERA);
+                try { draft.saveFromMenu(ToolSwitch.CAMERA); }
                 catch (IOException | RuntimeException ex) { failed = true; return; }
-                mc.displayGuiScreen(parent);
+                dev.rlcraftceaddons.ceqol.client.BindingReminder.afterSave(parent,QuickActions.key(ToolSettings.Action.CAMERA),enabled);
                 return;
+            case 10: mc.displayGuiScreen(new dev.rlcraftceaddons.ceqol.client.ShortcutScreen(this,QuickActions.key(ToolSettings.Action.CAMERA)));return;
             case 9: mc.displayGuiScreen(parent); return;
             default: return;
         }

@@ -42,8 +42,8 @@ final class SettingsSearch {
         FISHING_SUMMARY(Feature.FISHING_SUMMARY, "钓鱼 摘要 统计 fishing summary"),
         FISHING_WATER_HINT(Feature.FISHING_WATER_HINT, "钓鱼 水域 钓点 水池 深度 鱼漂 浮标 fishing pool water"),
         TEMPERATURE_TOOLTIP(Feature.TEMPERATURE_ITEM_TOOLTIP, "装备温度 物品温度 保暖 降温 手持 armor held temperature tooltip"),
-        MOB_DROP_SHORTCUT(Feature.MOB_DROP_LOOKUP_SHORTCUT, "准星 怪物 掉落 快捷键 HEI JEI JER crosshair mob drop shortcut"),
-        FULLSCREEN_IME(Feature.FULLSCREEN_IME, "全屏 输入法 候选框 候选词 中文 拼音 搜狗 微软 IME Sogou fullscreen candidates"),
+        MOB_DROP_SHORTCUT(Feature.MOB_DROP_LOOKUP_SHORTCUT, "准星 怪物 看掉落 查掉落 怪物掉什么 掉落 快捷键 HEI JEI JER crosshair mob drop shortcut"),
+        FULLSCREEN_IME(Feature.FULLSCREEN_IME, "全屏 输入法 打不了中文 打字 候选框 候选词 中文 拼音 搜狗 微软 IME Sogou fullscreen candidates"),
         TEMP_ALERTS_ONLY(Feature.TEMPERATURE_WARNINGS_ONLY, "HUD 情景显示 温度简栏 体温 仅预警 高温 低温 隐藏 temperature warnings only"),
         FISHING_ROD_ONLY(Feature.FISHING_ROD_ONLY, "HUD 情景显示 钓鱼状态 仅持竿 隐藏 手持鱼竿 fishing rod only"),
         CONTROLS_PAGE(CONTROLS, "按键 快捷键 键位 方案 备份 key bindings controls profiles backup"),
@@ -53,7 +53,7 @@ final class SettingsSearch {
         PERSONAL_BACKUP(BACKUP, "备份与迁移 个人设置备份 整合包 换包 迁移 恢复 键位 导出 personal settings backup migrate restore export"),
         HELPER_SETTINGS(SHARED_SETTINGS, "辅助模组 配置 共享 设置 迁移 地图 导出辅助模组配置 导出其他模组的配置 "
                 + "蓝客户端 BluesClient DebrisClient FirstAid InventoryHUD Xaero SpartanHUDBaubles export backup migration"),
-        HUD_LAYOUT(HUD_EDITOR, "HUD 位置 布局 缩放 避让 遮挡 重叠 参考区 小地图 计分板 死亡榜 layout scale position avoid overlap"),
+        HUD_LAYOUT(HUD_EDITOR, "HUD 移动界面 挪位置 调位置 位置 布局 缩放 避让 遮挡 重叠 参考区 小地图 计分板 死亡榜 layout scale position avoid overlap"),
         TEMPERATURE_PAGE(TEMPERATURE, "温度 体温 温度设置 temperature HUD"),
         PLAN_BOOKS("ceqol.tools.PLAN", TOOLS, 8, "附魔规划 铁砧 附魔书 合并顺序 enchant plan books"),
         ENCHANT_OFFERS("ceqol.tools.PREVIEW", TOOLS, 8, "附魔预览 附魔台 enchant preview"),
@@ -61,7 +61,7 @@ final class SettingsSearch {
         CAMERA("ceqol.tools.CAMERA", TOOLS, 8, "灵魂出窍 自由视角 受伤自动返回 吸收生命值 低血量保护 低血量阈值 保护提示 freecam camera health damage absorption threshold"),
         QUICK_POINT("ceqol.tools.POINT", TOOLS, 8, "快速添加地图路径点 坐标 标记 传送石碑 xaero waypoint waystones"),
         MOB_HIGHLIGHT("ceqol.tools.mobs", TOOLS, 7, "稀有生物 冠军 星级 紫火 高亮 方框 发光 轮廓 出现提醒 金色书卷龙 宝箱怪 石精灵 海蟒 图书管理员 blight champion rare mob alert boxes glow outline"),
-        CONTAINER_GLOW("ceqol.tools.containers", TOOLS, 0, "容器高亮 箱子 描边 已打开 距离 颜色 BluesClient chest container highlight"),
+        CONTAINER_GLOW("ceqol.tools.containers", TOOLS, 0, "容器高亮 箱子 找箱子 显示箱子 描边 已打开 距离 颜色 BluesClient chest container highlight"),
         ANVIL_LEVEL("ceqol.tools.anvil", TOOLS, 1, "铁砧等级 昂贵 费用 经验 40级 DebrisClient anvil cost"),
         MUTE_SOUNDS("ceqol.tools.sounds", TOOLS, 2, "指定音效静音 音量 降低 试听 最近音效 搜索 volume preview 声音 铁砧 宙斯盾 DebrisClient mute sound aegis"),
         SOUND_ENV("ceqol.tools.category.0", TOOLS, 3, "静音 更多音效 雨声 下雨 打雷 雷声 闪电 风声 蟋蟀 虫鸣 蛙鸣 鸟叫 鸟鸣 流水 滴水 瀑布 洞穴 雷暴 岩浆 火焰 "
@@ -88,6 +88,15 @@ final class SettingsSearch {
         WARN_ELDER(Feature.WARN_ELDER, "远古守卫者 刷怪笼 警告 elder guardian spawner"),
         SCROLL_TOOLTIPS(Feature.SCROLL_TOOLTIPS, "超长物品提示 滚动 滚轮 tooltip scroll"),
         RAIDS_CLEANUP(Feature.RAIDS_CLEANUP, "内存 清理 退出世界 袭击 进度 监听 Raids Backport memory leak"),
+        STALE_PACKETS(Feature.STALE_PACKETS, "退出世界 断线 崩溃 数据包 First Aid LLibrary 冰火 stale packets"),
+        RS_GEAR(Feature.RS_GEAR, "RS 取料 防具 副手 穿戴 装备 保护"),
+        RS_HOTBAR(Feature.RS_HOTBAR, "RS 取料 快捷栏 保护 hotbar"),
+        RS_CONFIRM(Feature.RS_CONFIRM, "RS 品质 取料 确认 材料 保护"),
+        MINING_RESYNC(Feature.MINING_RESYNC, "幽灵方块 隐形方块 秒挖 高级效率 圆石 挖掘回滚 卡住 方块同步 ghost blocks fast mining resync"),
+        LYCANITES_CHAMPIONS(Feature.LYCANITES_CHAMPIONS, "恐怖生物 冠军属性修复 星级 血量 攻击 护甲 击退抗性 Lycanites Mobs Champions stats"),
+        RAGE_FIX(Feature.RAGE_FIX, "狂怒效果重复叠加修复 寄生虫 重启读档 冠军 攻击力 移速 srparasites rage stacking"),
+        SENSES_FIX(Feature.SENSES_FIX, "感知增强重复叠加修复 索敌范围 追踪距离 寄生虫 调度柱 srparasites senses follow range"),
+        LYCANITES_INCONTROL(Feature.LYCANITES_INCONTROL, "恐怖生物额外属性保留 生命上限 血量 伤害 攻击力 Lycanites Mobs In Control incontrol"),
         NETHER_CLEANUP(Feature.NETHER_CLEANUP, "下界 地狱 结构 模板 世界 内存 清理 Unseen Nether Backport memory"),
         CARPET_CLEANUP(Feature.CARPET_CLEANUP, "内存 清理 退出世界 地毯 玩家 Forged Carpet memory leak"),
         THIRST_PAGE(THIRST, "口渴 补水 thirst hydration"),
@@ -98,8 +107,8 @@ final class SettingsSearch {
         TOOL_PAGE(TOOLS, "实用工具 tools"),
         FEATURE_PAGE(FEATURES, "功能开关 switches feature settings"),
         COMPAT_PAGE(COMPATIBILITY, "兼容检查 接管 依赖 冲突 重复 compatibility diagnostics"),
-        DROP_HIGHLIGHT("ceqol.tools.drops.title", TOOLS, 10, "重要掉落物高亮 重要物品 掉落提醒 快捷添加 搜索 地面 战利品 附魔书 品质 锁定 提醒 发光 loot drops"),
-        ITEM_LOCK("ceqol.tools.lock.title", TOOLS, 9, "物品保护锁 锁定名单 耐久预警 防损坏 智能存入 跟随 上锁 解锁 防误丢 垃圾槽 重铸材料 快捷转移 RS TrashSlot Refined Storage item lock"),
+        DROP_HIGHLIGHT("ceqol.tools.drops.title", TOOLS, 10, "重要掉落物高亮 重要物品 掉落提醒 快捷添加 搜索 地面 捡东西 找掉落物 战利品 附魔书 品质 锁定 提醒 发光 loot drops"),
+        ITEM_LOCK("ceqol.tools.lock.title", TOOLS, 9, "物品保护锁 锁定名单 耐久预警 防损坏 智能存入 跟随 上锁 解锁 防误丢 防丢 防止丢东西 垃圾槽 重铸材料 快捷转移 RS TrashSlot Refined Storage item lock"),
         MOB_PERFORMANCE("ceqol.tools.mobs.performance", TOOLS, 7,
                 "高亮性能 预设 均衡 标签避让 重叠 发光距离 发光数量 分类显示 方框颜色 标签优先级 视野优先 星级优先 glow range limit label overlap performance color priority");
 
@@ -157,7 +166,7 @@ final class SettingsSearch {
         final String title, location;
         private final String indexedText, normalizedTitle, source;
 
-        private static String origins(Entry e) {
+        static String origins(Entry e) {
             switch(e) {
                 case XAERO_BIOMES: return "Xaero";
                 case LYCANITES_DROPS: return "Lycanites Mobs";

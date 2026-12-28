@@ -1,0 +1,21 @@
+﻿实体 ID,个体 UUID,开关已关闭时攻击条数,开启后攻击条数,再次重启攻击条数,开关已关闭时移速条数,开启后移速条数,再次重启移速条数,基础攻击,关闭时总攻击,开启后总攻击,再次重启总攻击
+lycanitesmobs:darkling,2fab04a9-0357-4f88-8c91-4becbf4110cb,4,1,1,4,1,1,8.2,23.42,10.66,10.66
+lycanitesmobs:darkling,4974f3c3-7d7a-4e15-a898-58d0e5b2c5ac,2,1,1,2,1,1,1.0,1.69,1.3,1.3
+lycanitesmobs:darkling,bbe15aea-43df-4ca1-b296-50c63190efe3,2,1,1,2,1,1,8.2,13.858,10.66,10.66
+lycanitesmobs:darkling,ff28631e-c109-49c6-b03d-e9659233fb92,4,1,1,4,1,1,1.0,2.856,1.3,1.3
+lycanitesmobs:geonach,25976df2-008b-446c-bd8b-ba8ca7601475,2,1,1,2,1,1,2.0,3.38,2.6,2.6
+lycanitesmobs:geonach,39878f91-8a71-4f17-a655-73d924474816,4,1,1,4,1,1,16.4,46.84,21.32,21.32
+lycanitesmobs:geonach,998e3e7d-ce51-4587-9962-0e3129f40464,4,1,1,4,1,1,2.0,5.712,2.6,2.6
+lycanitesmobs:geonach,a5815980-93ea-491d-9287-238cf37ea6ae,2,1,1,2,1,1,16.4,27.716,21.32,21.32
+lycanitesmobs:grue,620bec6c-f550-42b9-8383-b1c9938856f9,2,1,1,2,1,1,16.4,27.716,21.32,21.32
+lycanitesmobs:grue,67ba47cd-e54b-43d5-a2c5-f16f620a1020,2,1,1,2,1,1,2.0,18.59,14.3,14.3
+lycanitesmobs:grue,7a8bd708-a95c-44b7-80de-ac11c7ab51ae,4,1,1,4,1,1,2.0,5.712,2.6,2.6
+lycanitesmobs:grue,8fe805e2-c381-44a4-ba20-a7f14e3a04c9,4,1,1,4,1,1,16.4,46.84,21.32,21.32
+minecraft:skeleton,1a076049-4877-4fb0-a7f5-7304293c097f,2,1,1,2,1,1,19.4,32.786,25.22,25.22
+minecraft:skeleton,48c3ae0a-7315-41df-a881-3b1df1087e51,4,1,1,4,1,1,19.4,55.408,25.22,25.22
+minecraft:skeleton,a22d975c-550f-468d-9630-aab08cad5f78,2,1,1,2,1,1,19.4,32.786,25.22,25.22
+minecraft:skeleton,d50c302d-07cc-4587-b9d8-6f9c6e8f8ee6,4,1,1,4,1,1,19.4,55.408,25.22,25.22
+minecraft:zombie,32d58aff-68bb-4ea2-abc8-312d26344cb4,2,1,1,2,1,1,27.6,46.644,35.88,35.88
+minecraft:zombie,3a16a76e-9b3d-49e5-9ae0-a396f010666c,4,1,1,4,1,1,27.6,78.828,35.88,35.88
+minecraft:zombie,7fc97924-909a-479b-961e-e705897c8125,4,1,1,4,1,1,27.6,78.828,35.88,35.88
+minecraft:zombie,f0a978a4-98ac-4044-bd07-b5723e15775e,2,1,1,2,1,1,27.6,61.854,47.58,47.58

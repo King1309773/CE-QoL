@@ -508,6 +508,8 @@ public final class PersonalBackupServiceTest {
         return PresetJson.decodeObject(Files.readAllBytes(file),6,2097152);
     }
     private static void dropLocks(JsonObject fields) {
+        fields.remove("features.miningResync");
+        for (String key : java.util.Arrays.asList("stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl")) fields.remove("features."+key);
         fields.entrySet().removeIf(entry -> entry.getKey().startsWith("itemlock.") || entry.getKey().startsWith("drops."));
     }
 
@@ -531,6 +533,125 @@ public final class PersonalBackupServiceTest {
         assertEquals("false",options(service.exportCurrent()).getAsJsonObject("options").get("itemlock.TRASH").getAsString());
     }
 
+    @Test public void newFixesAreIndependentAndV18PreservesBothOnRestoreAndUndo() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        String senses="features.sensesFix", stats="features.lycanitesInControl";
+        assertFalse(fields.get(senses).getAsBoolean());
+        assertFalse(fields.get(stats).getAsBoolean());
+        fields.addProperty(senses,"true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject first=options(service.exportCurrent()).getAsJsonObject("options");
+        assertTrue(first.get(senses).getAsBoolean());
+        assertFalse(first.get(stats).getAsBoolean());
+        fields.addProperty(stats,"true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",18);
+        fields.remove(senses);
+        fields.remove(stats);
+        fields.addProperty("features.rageFix","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        for (boolean undo : new boolean[]{false,true}) {
+            if (undo) service.undo(service.previewUndo());
+            JsonObject after=options(service.exportCurrent()).getAsJsonObject("options");
+            assertTrue(after.get(senses).getAsBoolean());
+            assertTrue(after.get(stats).getAsBoolean());
+            assertEquals(!undo,after.get("features.rageFix").getAsBoolean());
+        }
+    }
+
+    @Test public void v17RestoresChampionSettingWithoutChangingRageFix() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        String key="features.rageFix";
+        assertFalse(fields.get(key).getAsBoolean());
+        fields.addProperty(key,"true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",17);
+        fields.remove("features.sensesFix");
+        fields.remove("features.lycanitesInControl");
+        fields.remove(key);
+        fields.addProperty("features.lycanitesChampions","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject after=options(service.exportCurrent()).getAsJsonObject("options");
+        assertTrue(after.get(key).getAsBoolean());
+        assertTrue(after.get("features.lycanitesChampions").getAsBoolean());
+        service.undo(service.previewUndo());
+        assertTrue(options(service.exportCurrent()).getAsJsonObject("options").get(key).getAsBoolean());
+    }
+
+    @Test public void v16LeavesChampionFixAsConfigured() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        dev.rlcraftceaddons.ceqol.client.BackupOptions.decode(fields);
+        String key="features.lycanitesChampions";
+        assertFalse(fields.get(key).getAsBoolean());
+        fields.addProperty(key,"true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",16);
+        fields.remove("features.sensesFix");
+        fields.remove("features.lycanitesInControl");
+        fields.remove("features.rageFix");
+        fields.remove(key);
+        fields.addProperty("features.miningResync","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        assertTrue(options(service.exportCurrent()).getAsJsonObject("options").get(key).getAsBoolean());
+        service.undo(service.previewUndo());
+        assertTrue(options(service.exportCurrent()).getAsJsonObject("options").get(key).getAsBoolean());
+    }
+
+    @Test public void v15PreservesLocalTransferAndPacketGuardsOnRestoreAndUndo() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        String[] added={"stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl"};
+        for(String key:added) {
+            String name="features."+key;
+            fields.addProperty(name,Boolean.toString(!fields.get(name).getAsBoolean()));
+        }
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject local=options(service.exportCurrent()).getAsJsonObject("options");
+        backup.addProperty("version",15);
+        for(String key:added) fields.remove("features."+key);
+        fields.addProperty("features.miningResync","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject changed=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("false",changed.get("features.miningResync").getAsString());
+        for(String key:added) assertEquals(local.get("features."+key),changed.get("features."+key));
+        service.undo(service.previewUndo());
+        assertEquals(local,options(service.exportCurrent()).getAsJsonObject("options"));
+    }
+
+    @Test public void v14KeepsLocalMiningSettingAcrossImportAndUndo() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        assertEquals("true",fields.get("features.miningResync").getAsString());
+        fields.addProperty("features.miningResync","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",14);
+        fields.remove("features.miningResync");
+        for (String key : java.util.Arrays.asList("stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl")) fields.remove("features."+key);
+        fields.addProperty("features.fishingSummary","false");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject now=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("false",now.get("features.miningResync").getAsString());
+        assertEquals("false",now.get("features.fishingSummary").getAsString());
+        service.undo(service.previewUndo());
+        now=options(service.exportCurrent()).getAsJsonObject("options");
+        assertEquals("false",now.get("features.miningResync").getAsString());
+        assertEquals("true",now.get("features.fishingSummary").getAsString());
+    }
+
     @Test public void v13PreservesSurvivingFiltersAndUndoRestoresRemovedOnes() throws Exception {
         Path file=service.exportCurrent();
         JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
@@ -542,6 +663,8 @@ public final class PersonalBackupServiceTest {
         JsonObject saved=options(service.exportCurrent()).getAsJsonObject("options");
         assertEquals(fields,saved);
         backup.addProperty("version",13);
+        fields.remove("features.miningResync");
+        for (String key : java.util.Arrays.asList("stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl")) fields.remove("features."+key);
         for(String key:Arrays.asList("SELF","STAR","ARROWS","disabledGroups","details")) fields.remove("drops."+key);
         fields.addProperty("drops.ITEMS","minecraft:apple");
         Files.write(file,PresetJson.encode(backup));
@@ -562,6 +685,8 @@ public final class PersonalBackupServiceTest {
         service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
         assertEquals(fields,options(service.exportCurrent()).get("options"));
         backup.addProperty("version",11);
+        fields.remove("features.miningResync");
+        for (String key : java.util.Arrays.asList("stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl")) fields.remove("features."+key);
         fields.entrySet().removeIf(entry->entry.getKey().startsWith("drops."));
         for(String key:Arrays.asList("SMART","WARN","PREVENT","FOLLOW","limit")) fields.remove("itemlock."+key);
         fields.addProperty("itemlock.TRASH","false");
@@ -694,7 +819,7 @@ public final class PersonalBackupServiceTest {
     private void legacyHighlightRestore(int schema) throws Exception {
         Path file = service.exportCurrent();
         JsonObject backup = options(file);
-        assertEquals(14, backup.get("version").getAsInt());
+        assertEquals(19, backup.get("version").getAsInt());
         JsonObject fields = backup.getAsJsonObject("options");
         fields.addProperty("mobs.rareBox","false");
         fields.addProperty("mobs.championColor","255");

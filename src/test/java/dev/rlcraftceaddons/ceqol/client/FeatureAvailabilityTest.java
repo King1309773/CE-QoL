@@ -6,6 +6,44 @@ import static dev.rlcraftceaddons.ceqol.client.FeatureAvailability.State.*;
 import static org.junit.Assert.*;
 
 public class FeatureAvailabilityTest {
+    @Test public void additionalFixesAreIndependent() {
+        for (Feature f : new Feature[]{Feature.SENSES_FIX,Feature.LYCANITES_INCONTROL}) {
+            assertFalse(f.defaultEnabled);
+            assertFalse(f.restart);
+            assertEquals(SERVER_CONTROLLED,FeatureAvailability.resolve(f,false,false,false,true,true,false));
+        }
+        assertEquals("",FeatureAvailability.missing(Feature.SENSES_FIX,"srparasites"::equals));
+        assertEquals("In Control!",FeatureAvailability.missing(Feature.LYCANITES_INCONTROL,"lycanitesmobs"::equals));
+        assertEquals("Lycanites Mobs",FeatureAvailability.missing(Feature.LYCANITES_INCONTROL,"incontrol"::equals));
+        assertEquals("",FeatureAvailability.missing(Feature.LYCANITES_INCONTROL,id->!id.equals("champions")));
+    }
+
+    @Test public void rageFixIsIndependentOfChampionMods() {
+        Feature f=Feature.RAGE_FIX;
+        assertFalse(f.defaultEnabled);
+        assertFalse(f.restart);
+        assertEquals("Scape and Run: Parasites",FeatureAvailability.missing(f,"champions"::equals));
+        assertEquals("",FeatureAvailability.missing(f,"srparasites"::equals));
+        assertEquals(SERVER_CONTROLLED,FeatureAvailability.resolve(f,false,false,false,true,true,false));
+    }
+
+    @Test public void championStatsAreOptInAndServerControlled() {
+        Feature f=Feature.LYCANITES_CHAMPIONS;
+        assertFalse(f.defaultEnabled);
+        assertFalse(f.restart);
+        assertEquals("Champions",FeatureAvailability.missing(f,"lycanitesmobs"::equals));
+        assertEquals("Lycanites Mobs",FeatureAvailability.missing(f,"champions"::equals));
+        assertEquals("",FeatureAvailability.missing(f,id->true));
+        assertEquals(SERVER_CONTROLLED,FeatureAvailability.resolve(f,false,false,false,true,true,false));
+    }
+
+    @Test public void ghostBlockFixUsesOnlyIntegratedServer() {
+        Feature f=Feature.MINING_RESYNC;
+        assertTrue(f.defaultEnabled);
+        assertFalse(f.restart);
+        assertEquals(ENABLED,FeatureAvailability.resolve(f,true,true,false,false,true,false));
+        assertEquals(SINGLEPLAYER,FeatureAvailability.resolve(f,true,true,false,true,true,false));
+    }
     @Test public void netherCleanupRequiresTheExactSupportedRelease() {
         assertEquals("Unseen’s Nether Backport", FeatureAvailability.netherIssue(null));
         assertEquals("", FeatureAvailability.netherIssue("0.0.6"));

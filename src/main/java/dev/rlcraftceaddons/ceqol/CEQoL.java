@@ -15,6 +15,7 @@ import dev.rlcraftceaddons.sdtemperaturehud.SDTemperatureHud;
 import dev.rlcraftceaddons.thirstpreview.ThirstPreview;
 import dev.rlcraftceaddons.visualcontrols.VisualControls;
 import dev.rlcraftceaddons.ceqol.compat.memory.SessionCleanup;
+import dev.rlcraftceaddons.ceqol.compat.mining.MiningResync;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -25,7 +26,7 @@ import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 
 /** The CE QoL features retain their existing resources and settings. */
-@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.6.17",
+@Mod(modid = CEQoL.MODID, name = "CE QoL", version = "1.7.5",
         acceptedMinecraftVersions = "[1.12.2]", clientSideOnly = true,
         acceptableRemoteVersions = "*",
         dependencies = "required-after:simpledifficulty@[0.3.9,0.4);required-after:qualitytools@[1.0.7_for_1.12.2];after:appleskin;after:controlling",
@@ -37,15 +38,19 @@ public final class CEQoL {
         if(presetService==null)throw new IllegalStateException("CE QoL is not initialized");return presetService;
     }
 
+    private final MiningResync mining = new MiningResync();
     private final SessionCleanup cleanup = new SessionCleanup();
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        mining.starting(event.getServer());
         cleanup.starting(event.getServer());
     }
 
     @Mod.EventHandler
     public void serverStopped(FMLServerStoppedEvent event) {
+        dev.rlcraftceaddons.ceqol.compat.rs.TransferGuard.clear();
+        mining.stopped();
         cleanup.stopped();
     }
 
@@ -95,6 +100,7 @@ public final class CEQoL {
         start=step("fishing",start);
         ClientTools.register();
         start=step("tools",start);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(mining);
         cleanup.register();
         step("cleanup",start);
         if (Feature.CHINESE_TRANSLATIONS.enabled()) FirstAidHeadLabel.register();

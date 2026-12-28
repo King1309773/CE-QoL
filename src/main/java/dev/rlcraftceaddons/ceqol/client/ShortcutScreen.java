@@ -177,8 +177,22 @@ public final class ShortcutScreen extends GuiScreen {
         mc.displayGuiScreen(new SettingsChangesScreen(this,lines,tr("confirm"),tr("separate"),
                 tr(hits.isEmpty()?"apply":"share"),I18n.format("gui.cancel"),"",()->{
             try {
-                status=row.apply(mc.gameSettings.keyBindings,editor,code,modifier,hits,suggested)
-                        ? tr("saved",name(row.binding),row.binding.getDisplayName()) : tr("changed");
+                boolean saved=row.apply(mc.gameSettings.keyBindings,editor,code,modifier,hits,suggested);
+                status=saved?tr("saved",name(row.binding),row.binding.getDisplayName()):tr("changed");
+                if(saved) {
+                    String description=row.binding.getKeyDescription();
+                    if(row.binding==KeyBinds.autofish) NavigationState.changed("FISHING_KEY");
+                    else switch(description) {
+                        case "ceqol.tools.drops.key": NavigationState.changed("DROP_HIGHLIGHT");break;
+                        case "ceqol.tools.lock.key": NavigationState.changed("ITEM_LOCK");break;
+                        case "ceqol.tools.key": NavigationState.changed("CONTAINER_GLOW");break;
+                        case "ceqol.tools.PLAN": NavigationState.changed("PLAN_BOOKS");break;
+                        case "ceqol.tools.POINT": NavigationState.changed("QUICK_POINT");break;
+                        case "ceqol.tools.CAMERA": NavigationState.changed("CAMERA");break;
+                        case "key.ceqol.mob_drops": NavigationState.changed("MOB_DROP_SHORTCUT");break;
+                        default:break;
+                    }
+                }
             } catch (RuntimeException ex) { status=I18n.format("ceqol.config.save_failed"); }
             mc.displayGuiScreen(this);
         }));

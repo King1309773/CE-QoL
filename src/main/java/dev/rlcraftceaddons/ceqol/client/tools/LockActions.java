@@ -81,6 +81,17 @@ final class LockActions {
         return tag;
     }
 
+    static boolean sameBauble(NBTTagCompound a,NBTTagCompound b) {
+        if(a==null || b==null || !a.hasKey("baubleModifier",8) || !b.hasKey("baubleModifier",8)
+                || !a.hasKey("reforgeCost",3) || !b.hasKey("reforgeCost",3)) return false;
+        NBTTagCompound first=a.copy(),second=b.copy();
+        for(String key:new String[]{"baubleModifier","reforgeCost"}) {
+            first.removeTag(key);
+            second.removeTag(key);
+        }
+        return first.equals(second);
+    }
+
     private static void follow(Container box,EntityPlayer p) {
         if(!on(FOLLOW) || current()==null || current().empty()) {
             before=output=ItemStack.EMPTY; station=anvil=-1; return;
@@ -94,14 +105,16 @@ final class LockActions {
             }
         }
         boolean enchant=box instanceof ContainerEnchantment;
-        if(!enchant && !box.getClass().getName().equals("com.tmtravlr.qualitytools.reforging.ContainerReforgingStation")) {
+        boolean bauble=box.getClass().getName().equals("cursedflames.bountifulbaubles.block.ContainerReforger");
+        if(!enchant && !bauble && !box.getClass().getName().equals("com.tmtravlr.qualitytools.reforging.ContainerReforgingStation")) {
             before=ItemStack.EMPTY; station=-1; return;
         }
         ItemStack now=at(box,0);
         if(station==box.windowId && ItemStack.areItemStacksEqual(before,now)) return;
         if(station==box.windowId && locked(before) && !now.isEmpty() && !locked(now)
                 && before.getItem()==now.getItem() && before.getCount()==now.getCount()) {
-            if(before.isItemEqual(now) && base(before,enchant).equals(base(now,enchant))) inherit(now);
+            if(before.isItemEqual(now) && (bauble ? sameBauble(before.getTagCompound(),now.getTagCompound())
+                    : base(before,enchant).equals(base(now,enchant)))) inherit(now);
             else if(on(NOTIFY)) notice("check");
         }
         station=box.windowId;

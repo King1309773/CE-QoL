@@ -104,7 +104,10 @@ public final class HudEditorSession {
         if(!initialAnalysis.equals(temperature.state(HudPanel.ANALYSIS)))changed.add(HudPanel.ANALYSIS);
         JsonObject doc=HudLayoutCommit.document(service,temperature.validatedStates(w,h,cw,ch,aw,ah),changed,
                 initialFishing.equals(fishing)?null:fishing);
-        if(doc!=null)service.applyHudLayout(doc);
+        if(doc!=null) {
+            service.applyHudLayout(doc);
+            NavigationState.changed("HUD_LAYOUT");
+        }
         cancel();
     }
 

@@ -33,6 +33,11 @@ final class DetachedView {
             if (options.guardMessages) QuickActions.tell("cameraLow", options.healthThreshold);
             return;
         }
+        VitalParts.Part critical=VitalParts.check(mc.player,options);
+        if(critical!=null) {
+            if(options.guardMessages) QuickActions.tell(critical==VitalParts.Part.HEAD?"cameraHead":"cameraBody",options.healthThreshold);
+            return;
+        }
         guard.record(mc.player.getHealth(), mc.player.getAbsorptionAmount(), mc.player.hurtTime);
         body = mc.player;
         view = new EntityOtherPlayerMP(mc.world,new GameProfile(UUID.randomUUID(),"CECamera"));

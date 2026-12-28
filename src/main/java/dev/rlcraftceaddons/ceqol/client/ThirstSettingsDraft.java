@@ -19,5 +19,6 @@ public final class ThirstSettingsDraft {
         if (tooltip == ThirstPreviewConfig.showTooltip && hud == ThirstPreviewConfig.showHud
                 && details == ThirstPreviewConfig.showDetailsWithShift) return;
         ThirstPreviewConfig.apply(tooltip,hud,details);
+        NavigationState.changed("THIRST_PAGE");
     }
 }

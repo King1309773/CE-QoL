@@ -53,6 +53,26 @@ public final class TransferTransformer implements IClassTransformer {
         // The earlier return is the permission/network guard. Leave it intact.
         if (returns != 2) throw new IllegalStateException("Unexpected transfer control flow");
 
+        // Native RS checks the entire player inventory before fillMissing. Filter before
+        // comparison so it never copies an excluded item into the grid or decrements it.
+        String inv="net/minecraft/entity/player/InventoryPlayer";
+        String api="com/raoulvdberge/refinedstorage/api/";
+        String extract="(Lnet/minecraft/item/ItemStack;JIL"+api+"util/Action;)L"+api+"util/StackListResult;";
+        for(AbstractInsnNode insn:transfer.instructions.toArray()) {
+            if(!(insn instanceof MethodInsnNode)) continue;
+            MethodInsnNode call=(MethodInsnNode)insn;
+            if(inv.equals(call.owner) && ("getStackInSlot".equals(call.name)||"func_70301_a".equals(call.name))
+                    && "(I)Lnet/minecraft/item/ItemStack;".equals(call.desc)) {
+                transfer.instructions.set(call,new MethodInsnNode(Opcodes.INVOKESTATIC,
+                        "dev/rlcraftceaddons/ceqol/compat/rs/TransferGuard","slot",
+                        "(L"+inv+";I)Lnet/minecraft/item/ItemStack;",false));
+            } else if((api+"network/INetwork").equals(call.owner) && "extractItem".equals(call.name)
+                    && extract.equals(call.desc)) {
+                transfer.instructions.insertBefore(call,new VarInsnNode(Opcodes.ALOAD,2));
+                String desc="(L"+call.owner+";"+extract.substring(1).replace(";)",";Lnet/minecraft/entity/player/EntityPlayer;)");
+                transfer.instructions.set(call,new MethodInsnNode(Opcodes.INVOKESTATIC,HELPER,"nativeExtract",desc,false));
+            }
+        }
         InsnList hook = new InsnList();
         hook.add(new VarInsnNode(Opcodes.ALOAD, 1));
         hook.add(new VarInsnNode(Opcodes.ALOAD, 2));

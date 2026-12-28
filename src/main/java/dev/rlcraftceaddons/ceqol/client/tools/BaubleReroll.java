@@ -81,9 +81,7 @@ public final class BaubleReroll extends Gui {
     private boolean sameItem() {
         ItemStack now=stack();
         if (!valid(now) || !now.isItemEqual(before)) return false;
-        NBTTagCompound a=now.getTagCompound().copy(), b=before.getTagCompound().copy();
-        for (String key:new String[]{"baubleModifier","reforgeCost"}) { a.removeTag(key); b.removeTag(key); }
-        return a.equals(b);
+        return LockActions.sameBauble(now.getTagCompound(),before.getTagCompound());
     }
 
     private boolean ready(Minecraft mc) {

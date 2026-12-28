@@ -180,6 +180,12 @@ public final class ToolSettings {
         live=draft;
     }
 
+    void saveFromMenu(ToolSwitch focus) throws IOException {
+        boolean changed=!same(live);
+        save();
+        if(changed) dev.rlcraftceaddons.ceqol.client.NavigationState.changed(focus.name());
+    }
+
     void save() throws IOException {
         saveTo(file, true);
     }

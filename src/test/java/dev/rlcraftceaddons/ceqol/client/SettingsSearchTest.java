@@ -92,4 +92,28 @@ public class SettingsSearchTest {
         assertTrue(SettingsSearch.find(index,"@").isEmpty());
         assertEquals(COMPAT_PAGE,first("兼容检查").entry);
     }
+
+    @Test public void miningSymptomsFindTheDedicatedToggle() {
+        assertEquals(SENSES_FIX,first("感知增强").entry);
+        assertEquals(LYCANITES_INCONTROL,first("额外属性").entry);
+        assertEquals(Category.INPUT,Category.of(SENSES_FIX));
+        assertEquals(Category.INPUT,Category.of(LYCANITES_INCONTROL));
+        assertEquals(RAGE_FIX,first("狂怒").entry);
+        assertEquals(Category.INPUT,Category.of(RAGE_FIX));
+        assertEquals(LYCANITES_CHAMPIONS,first("冠军属性修复").entry);
+        assertEquals(Category.INPUT,Category.of(LYCANITES_CHAMPIONS));
+        assertEquals(MINING_RESYNC,first("幽灵方块").entry);
+        assertEquals(MINING_RESYNC,first("挖掘回滚").entry);
+        assertEquals(MINING_RESYNC,first("高级效率 圆石").entry);
+        assertEquals(Category.INPUT,Category.of(MINING_RESYNC));
+    }
+
+    @Test public void novicePhrasesOpenTheExpectedEntry() {
+        assertEquals(ITEM_LOCK,first("防误丢").entry);
+        assertEquals(CONTAINER_GLOW,first("找箱子").entry);
+        assertEquals(MOB_DROP_SHORTCUT,first("看掉落").entry);
+        assertEquals(DROP_HIGHLIGHT,first("找掉落物").entry);
+        assertEquals(HUD_LAYOUT,first("挪位置").entry);
+        assertEquals(FULLSCREEN_IME,first("打不了中文").entry);
+    }
 }

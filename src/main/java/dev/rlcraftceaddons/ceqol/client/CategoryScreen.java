@@ -59,8 +59,23 @@ final class CategoryScreen extends GuiScreen {
             default: return e.feature==null;
         }
     }
+    static boolean requiresKey(Entry e) {
+        switch(e) {
+            case FISH_PAGE: case FISHING_KEY: case CAMERA: case PLAN_BOOKS:
+            case QUICK_POINT: case MOB_DROP_SHORTCUT: case ITEM_LOCK: return true;
+            default:return false;
+        }
+    }
+    private boolean unbound(Entry e) {
+        return requiresKey(e) && keys.containsKey(e) && keys.get(e).getKeyCode()==0
+                && (!CategoryDraft.toggle(e) || draft.on(e));
+    }
+    private boolean collection() { return category==Category.FAVORITES || category==Category.RECENT; }
+    private List<Entry> entries() {
+        return category==Category.RECENT?navigation.recent():category==Category.FAVORITES?navigation.favorites():category.entries;
+    }
     private KeyBinding shortcut(Entry e) {
-        if (e==Entry.FISHING_KEY) return KeyBinds.autofish;
+        if (e==Entry.FISHING_KEY || e==Entry.FISH_PAGE) return KeyBinds.autofish;
         String key;
         switch (e) {
             case MOB_DROP_SHORTCUT: key="key.ceqol.mob_drops"; break;
@@ -79,7 +94,7 @@ final class CategoryScreen extends GuiScreen {
         boolean chinese="zh_cn".equals(mc.getLanguageManager().getCurrentLanguage().getLanguageCode());
         boolean hidden=Loader.isModLoaded("jeresources") && jeresources.config.Settings.hiddenCategories!=null
                 && Arrays.asList(jeresources.config.Settings.hiddenCategories).contains("mob");
-        for (Entry e:category==Category.FAVORITES ? navigation.favorites() : category.entries) {
+        for (Entry e:entries()) {
             if (enabledOnly && (!CategoryDraft.toggle(e) || !draft.on(e))) continue;
             visible.add(e);
             KeyBinding binding=shortcut(e);
@@ -125,7 +140,7 @@ final class CategoryScreen extends GuiScreen {
         rowTitles.clear(); rowStates.clear();
         page=Math.min(Math.max(0,page),pages()-1);
         int count=Math.min(rows,visible.size()-page*rows);
-        int capacity=Math.min(rows,Math.max(1,category==Category.FAVORITES?navigation.favorites().size():category.entries.size()));
+        int capacity=Math.min(rows,Math.max(1,entries().size()));
         top=(height-100-capacity*step)/2+43;
         footer=top+capacity*step+28;
         if (count>0 && !enabledOnly) navigation.positions.put(category,visible.get(page*rows));
@@ -133,7 +148,7 @@ final class CategoryScreen extends GuiScreen {
         if (hasSwitches) {
             int w=Math.min(106,(span-6)/2);
             button(FILTER,left+span-w,top-23,w,nav(enabledOnly?"showAll":"only")).selected(enabledOnly);
-            if (category!=Category.FAVORITES) button(RESET,left,top-23,w,nav("reset"));
+            button(RESET,left,top-23,w,nav(collection()?(category==Category.FAVORITES?"RECENT":"FAVORITES"):"more"));
         }
         for (int i=0;i<count;i++) {
             Entry e=visible.get(page*rows+i);
@@ -154,12 +169,13 @@ final class CategoryScreen extends GuiScreen {
             int right=left+span-3;
             if (CategoryDraft.toggle(e)) {
                 boolean value=draft.on(e);
-                button(toggleId(e),right-48,y,48,label(value)).toggle(value).selected(e==target);
+                button(toggleId(e),right-48,y,48,label(value)).toggle(value).selected(e==target)
+                        .packedFGColour=value?0xACDE9A:0xBDBDBD;
                 right-=51;
             }
-            if (keys.containsKey(e) || e==Entry.FISHING_KEY) {
+            if (!details(e) && (keys.containsKey(e) || e==Entry.FISHING_KEY)) {
                 int w=span<300?40:46;
-                button(KEY+e.ordinal(),right-w,y,w,nav("bind"));
+                button(KEY+e.ordinal(),right-w,y,w,nav("edit"));
                 right-=w+3;
             }
             if (details(e)) {
@@ -177,19 +193,20 @@ final class CategoryScreen extends GuiScreen {
         } else button(BACK,left,footer,span,I18n.format("gui.back"));
     }
     private String status(Entry e) {
+        if (unbound(e) && states.get(e)!=State.MISSING) return "! "+I18n.format("ceqol.tools.unbound");
         if (draft.edits.containsKey(e)) return tr("pending");
         State state=states.get(e);
-        if (state!=null && state!=State.ENABLED && state!=State.DISABLED) return tr("state."+state.key);
-        if (owners.containsKey(e) && draft.on(e)) return nav(CompatibilityReport.delegated(e)?"delegated":"overlap");
+        if (state!=null && state!=State.ENABLED && state!=State.DISABLED) return "! "+tr("state."+state.key);
+        if (owners.containsKey(e) && draft.on(e)) return "! "+nav(CompatibilityReport.delegated(e)?"delegated":"overlap");
         if (navigation.isNew(e)) return nav("new");
-        if (category==Category.FAVORITES) return I18n.format(Category.of(e).key());
+        if (collection()) return I18n.format(Category.of(e).key());
         return "";
     }
     private int titleWidth(Entry e) {
         if (span<300) return span-11;
         int available=span-31;
         if (CategoryDraft.toggle(e)) available-=51;
-        if (keys.containsKey(e) || e==Entry.FISHING_KEY) available-=49;
+        if (!details(e) && (keys.containsKey(e) || e==Entry.FISHING_KEY)) available-=49;
         if (details(e)) available-=53;
         return available;
     }
@@ -201,7 +218,7 @@ final class CategoryScreen extends GuiScreen {
         String state=rowStates.get(e);
         int line=narrow?y+3:y+(step-2-fontRenderer.FONT_HEIGHT)/2;
         if (state!=null) {
-            int color=states.get(e)==State.MISSING?0xA0A0A0:0xFFD073;
+            int color=state.startsWith("!")?0xFFD073:collection()?0xbcbcbc:0xFFD073;
             drawString(fontRenderer,state,stateX[e.ordinal()],line,color);
         }
         drawString(fontRenderer,rowTitles.get(e),textX,line,0xFFFFFF);
@@ -223,7 +240,7 @@ final class CategoryScreen extends GuiScreen {
             drawRow(e,yy,e==hover);
         }
         if (visible.isEmpty()) drawCenteredString(fontRenderer,
-                fit(fontRenderer,nav(enabledOnly?"noneOn":"empty"),span),width/2,top+7,0xCCCCCC);
+                fit(fontRenderer,nav(enabledOnly?"noneOn":category==Category.RECENT?"noHistory":"empty"),span),width/2,top+7,0xCCCCCC);
         String msg=feedback;
         if (msg.isEmpty() && pages()>1) msg=tr("page",page+1,pages());
         if (msg.isEmpty()) msg=draft.edits.isEmpty()?nav("starHint"):tr("draft_hint");
@@ -232,7 +249,7 @@ final class CategoryScreen extends GuiScreen {
         super.drawScreen(x,y,ticks);
         for (GuiButton b:buttonList) if (b.isMouseOver()) {
             if (b.id==RESET || b.id==FILTER || (b.id>=PIN && b.id<OPEN)) {
-                String note=nav(b.id==RESET?"resetTip":b.id==FILTER?"filterTip":
+                String note=nav(b.id==RESET?(collection()?"recentHint":"moreHint"):b.id==FILTER?"filterTip":
                         navigation.pinned(Entry.values()[b.id-PIN])?"remove":"pin");
                 GuiUtils.drawHoveringText(ItemStack.EMPTY,Collections.singletonList(note),x,y,width,height,
                         Math.min(215,width-12),fontRenderer);
@@ -257,14 +274,34 @@ final class CategoryScreen extends GuiScreen {
                 lines.add(tr("defaults",label(false)));
             }
         }
+        lines.remove(tr("live"));
+        lines.remove(tr("defaults",label(CategoryDraft.initial(e))));
+        String usage="ceqol.nav.use."+e.name();
+        if(I18n.hasKey(usage)) lines.add("§b"+nav("use",I18n.format(usage)));
+        if(keys.containsKey(e)) {
+            KeyBinding key=keys.get(e);
+            lines.add((unbound(e)?"§e":"§7")+I18n.format("ceqol.tools.bind",
+                    key.getKeyCode()==0?I18n.format("ceqol.tools.unbound"):key.getDisplayName()));
+            if(unbound(e)) lines.add("§e"+nav("bindNow"));
+        }
+        if(CategoryDraft.toggle(e)) lines.add(nav("status",label(draft.on(e)))+(draft.edits.containsKey(e)?" · "+tr("pending"):""));
         if (owners.containsKey(e)) lines.add(CompatibilityReport.note(e,owners.get(e)));
-        if (keys.containsKey(e)) lines.add(I18n.format("ceqol.tools.bind",keys.get(e).getDisplayName()));
+        String source=e.source();
+        if(e.feature!=null && source.isEmpty()) source=SettingsSearch.Result.origins(e);
+        if(e==Entry.FISH_PAGE || e==Entry.FISHING_KEY) source="AutoFish";
+        lines.set(0,"§f"+I18n.format(e.titleKey));
+        if(!source.isEmpty()) {
+            lines.removeIf(line->line.startsWith("§b"+I18n.format("ceqol.tools.origin","").trim()));
+            lines.add("§7"+nav("sourceLine",source));
+        }
+        else if(CategoryDraft.tool(e)==null) lines.add("§7"+nav("sourceLine","CE QoL"));
         GuiUtils.drawHoveringText(ItemStack.EMPTY,lines,x,y,width,height,Math.min(230,width-12),fontRenderer);
     }
     private void review(Runnable then) {
         List<Line> lines=new ArrayList<>();
         for (Entry e:draft.edits.keySet()) {
             lines.add(new Line(tr("review.change",SettingLabel.full(I18n.format(e.titleKey),e.source()),label(draft.saved(e)),label(draft.on(e))),0xFFFFFF));
+            if(unbound(e)) lines.add(new Line(nav("bindNow"),0xffd073));
             if (e.feature!=null) {
                 boolean cancel=e.feature.restart && e.feature.enabled()==draft.on(e);
                 lines.add(new Line(tr(cancel?"review.cancel_restart":FeatureConfigScreen.timing(e.feature)),0xFFD073));
@@ -276,7 +313,14 @@ final class CategoryScreen extends GuiScreen {
         mc.displayGuiScreen(new SettingsChangesScreen(this,lines,tr("review.title"),tr("review.count",draft.edits.size()),
                 I18n.format("ceqol.config.save"),tr("review.back"),"",()->save(then)));
     }
+    private final List<KeyBinding> prompts=new ArrayList<>();
     private void save(Runnable then) {
+        prompts.clear();
+        for(Entry e:draft.edits.keySet()) {
+            KeyBinding key=shortcut(e);
+            if(draft.on(e) && requiresKey(e) && key!=null && key.getKeyCode()==0 && states.get(e)!=State.MISSING)
+                prompts.add(key);
+        }
         try {
             if (draft.save(FeatureConfig.get())) { then.run(); return; }
             feedback=tr("review.stale");
@@ -305,21 +349,35 @@ final class CategoryScreen extends GuiScreen {
     }
 
     private void turn(int delta) { if (!small) { moved=true; page+=delta; build(); } }
-    private void leave() {
+    private void leave() { leave(false); }
+    private void savedAndLeave() { leave(true); }
+    private void leave(boolean saved) {
         try { navigation.visited(viewed); }
         catch (IOException e) { org.apache.logging.log4j.LogManager.getLogger("CE QoL").warn("Could not mark settings as seen",e); }
-        mc.displayGuiScreen(parent);
+        if(saved && !prompts.isEmpty()) BindingReminder.show(parent,prompts);
+        else mc.displayGuiScreen(parent);
     }
     @Override protected void actionPerformed(GuiButton b) {
         if (!b.enabled) return;
         feedback="";
         switch (b.id) {
             case BACK: leave(); return;
-            case SwitchFooter.REVIEW: review(this::leave); return;
-            case SwitchFooter.SAVE: save(this::leave); return;
+            case SwitchFooter.REVIEW: review(this::savedAndLeave); return;
+            case SwitchFooter.SAVE: save(this::savedAndLeave); return;
             case PREV: turn(-1); return;
             case NEXT: turn(1); return;
-            case RESET: draft.defaults(category); refreshList(); build(); return;
+            case RESET:
+                if(collection()) {
+                    if(!draft.edits.isEmpty()) review(()->mc.displayGuiScreen(new CategoryScreen(parent,
+                            category==Category.FAVORITES?Category.RECENT:Category.FAVORITES,null)));
+                    else mc.displayGuiScreen(new CategoryScreen(parent,category==Category.FAVORITES?Category.RECENT:Category.FAVORITES,null));
+                } else {
+                    mc.displayGuiScreen(new SettingsChangesScreen(this,Collections.singletonList(new Line(nav("resetTip"),0xdddddd)),
+                            I18n.format(category.key()),nav("more"),nav("reset"),I18n.format("gui.back"),"",()->{
+                        draft.defaults(category); enabledOnly=false; mc.displayGuiScreen(this);
+                    }));
+                }
+                return;
             case FILTER: enabledOnly=!enabledOnly; page=0; refreshList(); build(); return;
             default: break;
         }

@@ -1,6 +1,7 @@
 package dev.rlcraftceaddons.ceqol.client.tools;
 
 import java.io.IOException;
+import dev.rlcraftceaddons.ceqol.compat.rs.TransferGuard;
 import java.lang.ref.WeakReference;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiScreen;
@@ -59,7 +60,7 @@ public final class ItemLocks {
         if(mc.player!=null) ClientNotices.show(mc.player,"locks",text(key,args),true);
     }
 
-    private static void reset() { LockActions.reset(); book=null; scope=null; owner=null; failed=false; }
+    private static void reset() { TransferGuard.clear(); LockActions.reset(); book=null; scope=null; owner=null; failed=false; }
 
     @SubscribeEvent public void tick(TickEvent.ClientTickEvent event) {
         if(event.phase!=TickEvent.Phase.START) return;
@@ -81,6 +82,7 @@ public final class ItemLocks {
         Path dir=Loader.instance().getConfigDir().toPath().resolve("ceqol/item-locks");
         try { book=new LockBook(LockBook.path(dir,mc.player.getUniqueID().toString(),id)); }
         catch(IOException | RuntimeException ex) { failed=true; notice("loadError"); }
+        if(single && book!=null) TransferGuard.publish(owner,name,book::contains);
         if(book!=null && book.readOnly()) notice("recovered");
     }
 

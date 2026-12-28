@@ -35,7 +35,16 @@ public enum Feature {
     SCROLL_TOOLTIPS("scrollTooltips", false, false),
     RAIDS_CLEANUP("raidsCleanup", false),
     CARPET_CLEANUP("carpetCleanup", false),
-    NETHER_CLEANUP("netherCleanup", true);
+    NETHER_CLEANUP("netherCleanup", true),
+    MINING_RESYNC("miningResync", false),
+    STALE_PACKETS("stalePackets", false),
+    RS_GEAR("rsGear", false),
+    RS_HOTBAR("rsHotbar", false, false),
+    RS_CONFIRM("rsConfirm", false, false),
+    LYCANITES_CHAMPIONS("lycanitesChampions", false, false),
+    RAGE_FIX("rageFix", false, false),
+    SENSES_FIX("sensesFix", false, false),
+    LYCANITES_INCONTROL("lycanitesInControl", false, false);
 
     public final String key;
     public final boolean restart;

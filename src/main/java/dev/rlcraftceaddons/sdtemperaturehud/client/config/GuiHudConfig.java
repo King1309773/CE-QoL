@@ -291,6 +291,7 @@ public final class GuiHudConfig extends GuiScreen {
                 rebuild();
                 return false;
             }
+            if(result.isChanged()) dev.rlcraftceaddons.ceqol.client.NavigationState.changed("TEMPERATURE_PAGE");
             ConfigChangeNotifier.finish(result.isChanged(), mc.world != null, false);
             Arrays.fill(positionEdited, false);
             refreshPositionText(-1);

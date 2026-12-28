@@ -52,6 +52,7 @@ final class CategoryDraft {
                 throw failure;
             }
         }
+        NavigationState.record(edits.keySet());
         saved=after;
         edits.clear();
         return true;

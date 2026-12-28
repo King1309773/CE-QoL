@@ -29,6 +29,11 @@ public final class QualityRecipeTransfer {
     private QualityRecipeTransfer() {
     }
 
+    public static StackListResult<ItemStack> nativeExtract(INetwork network,ItemStack sample,long amount,
+                                                            int flags,Action action,EntityPlayer player) {
+        return TransferGuard.locked(player,sample)?null:network.extractItem(sample,amount,flags,action);
+    }
+
     // Called only after RS has checked permissions and completed its original transfer.
     public static void fillMissing(IGridNetworkAware grid, EntityPlayer player, ItemStack[][] recipe) {
         if (grid.getGridType() != GridType.CRAFTING) return;
@@ -39,6 +44,7 @@ public final class QualityRecipeTransfer {
         InventoryCrafting matrix = grid.getCraftingMatrix();
         InventoryCrafting preview = null;
         INetwork network = grid.getNetwork();
+        QualityConfirmation confirm=QualityConfirmation.begin(player,recipe);
         for (int slot = 0; slot < matrix.getSizeInventory(); slot++) {
             ItemStack[] samples = recipe[slot];
             if (!matrix.getStackInSlot(slot).isEmpty() || samples == null || samples.length == 0) {
@@ -54,15 +60,16 @@ public final class QualityRecipeTransfer {
                 if (!applicable) continue;
             }
             if (preview == null) preview = previewOf(matrix, recipe);
-            ItemStack replacement = fromNetwork(network, player, preview, slot, samples);
+            ItemStack replacement = fromNetwork(network, player, preview, slot, samples, confirm);
             if (replacement.isEmpty()) {
-                replacement = fromInventory(player, network.world(), preview, slot, samples);
+                replacement = fromInventory(player, network.world(), preview, slot, samples, confirm);
             }
             if (!replacement.isEmpty()) {
                 matrix.setInventorySlotContents(slot, replacement);
                 preview.setInventorySlotContents(slot, replacement.copy());
             }
         }
+        if(confirm!=null) confirm.finish(player);
     }
 
     private static InventoryCrafting previewOf(InventoryCrafting matrix, ItemStack[][] recipe) {
@@ -84,7 +91,7 @@ public final class QualityRecipeTransfer {
     }
 
     private static ItemStack fromNetwork(INetwork network, EntityPlayer player, InventoryCrafting preview,
-                                         int slot, ItemStack[] samples) {
+                                         int slot, ItemStack[] samples, QualityConfirmation confirm) {
         IStackList<ItemStack> storage = network.getItemStorageCache().getList();
         if (!containsIngredientItem(storage, samples)) return ItemStack.EMPTY;
         boolean untaggedSamples = allSamplesUntagged(samples);
@@ -95,6 +102,7 @@ public final class QualityRecipeTransfer {
                 continue;
             }
 
+            if(TransferGuard.locked(player,candidate) || confirm!=null && !confirm.approve(slot,candidate)) continue;
             StackListResult<ItemStack> extracted = network.extractItem(candidate, 1L, EXACT, Action.PERFORM);
             if (extracted != null) {
                 ItemStack stack = extracted.getFixedStack();
@@ -122,10 +130,11 @@ public final class QualityRecipeTransfer {
     }
 
     private static ItemStack fromInventory(EntityPlayer player, World world, InventoryCrafting preview,
-                                           int slot, ItemStack[] samples) {
+                                           int slot, ItemStack[] samples, QualityConfirmation confirm) {
         for (int index = 0; index < player.inventory.getSizeInventory(); index++) {
-            ItemStack candidate = player.inventory.getStackInSlot(index);
-            if (matches(preview, slot, samples, candidate, world, false)) {
+            ItemStack candidate = TransferGuard.slot(player.inventory,index);
+            if (matches(preview, slot, samples, candidate, world, false)
+                    && (confirm==null || confirm.approve(slot,candidate))) {
                 return player.inventory.decrStackSize(index, 1);
             }
         }

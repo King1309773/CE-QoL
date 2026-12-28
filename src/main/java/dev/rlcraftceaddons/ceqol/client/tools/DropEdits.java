@@ -35,7 +35,9 @@ final class DropEdits {
     int flush() throws IOException {
         if(!pending()) return 0;
         try {
+            boolean changed=!original.drops.same(edits);
             ToolSettings.saveDrops(original,edits);
+            if(changed) dev.rlcraftceaddons.ceqol.client.NavigationState.changed("DROP_HIGHLIGHT");
             return count;
         } finally {
             count=0;

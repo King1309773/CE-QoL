@@ -11,7 +11,7 @@ import net.minecraft.nbt.*;
 
 /** Client-only identities. Never attach markers to the live stack or send them to the server. */
 final class LockBook {
-    private Map<String,Map<Key,NBTTagCompound>> entries = new HashMap<>();
+    private volatile Map<String,Map<Key,NBTTagCompound>> entries = new HashMap<>();
     // Only detached snapshots are stored as keys. Never cache mutable stack tags.
     private static final class Key {
         final int meta;

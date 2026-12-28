@@ -17,7 +17,7 @@ public final class DropScreen extends GuiScreen {
     private final DropOptions o=draft.drops;
     private final Map<Rule,GuiTextField> fields=new EnumMap<>(Rule.class);
     private int x,y,w;
-    private boolean manual;
+    private boolean manual,advanced;
     private String error="";
     public DropScreen(GuiScreen parent) {this.parent=parent;}
     static String tr(String k,Object... a) { return I18n.format(PREFIX+k,a); }
@@ -29,7 +29,15 @@ public final class DropScreen extends GuiScreen {
             return;
         }
         int h=(w-4)/2;
-        for(Flag f:Flag.values()) {
+        if(!advanced) {
+            Flag[] common={Flag.ENABLED,Flag.ALERT,Flag.BOX,Flag.LABEL};
+            for(int i=0;i<common.length;i++) {
+                Flag f=common[i];
+                addButton(new ConfigButton(f.ordinal(),x+(i%2)*(h+4),y+17+(i/2)*20,h,18,tr(f.name())).toggle(o.on(f)));
+            }
+            addButton(new ConfigButton(26,x,y+57,w,18,I18n.format("ceqol.nav.advanced")));
+            addButton(new ConfigButton(25,x,y+77,h,18,tr("groups")));
+        } else for(Flag f:Flag.values()) {
             int i=f.ordinal();
             addButton(new ConfigButton(i,x+(i%2)*(h+4),y+17+(i/2)*20,h,18,tr(f.name())).toggle(o.on(f)));
         }
@@ -47,11 +55,16 @@ public final class DropScreen extends GuiScreen {
             field.setText(fields.containsKey(rule)?fields.get(rule).getText():String.join(",",o.rules.get(rule)));
             fields.put(rule,field);
         }
-        int quarter=(w-12)/4;
-        addButton(new ConfigButton(22,x,y+159,quarter,18,tr("held"))).enabled=mc.player!=null;
-        addButton(new ConfigButton(23,x+quarter+4,y+159,quarter,18,tr(manual?"backList":"manual")));
-        addButton(new ConfigButton(24,x+2*quarter+8,y+159,quarter,18,tr("binding")));
-        addButton(new ConfigButton(25,x+3*quarter+12,y+159,w-3*quarter-12,18,tr("groups")));
+        if(advanced) {
+            int quarter=(w-12)/4;
+            addButton(new ConfigButton(22,x,y+159,quarter,18,tr("held"))).enabled=mc.player!=null;
+            addButton(new ConfigButton(23,x+quarter+4,y+159,quarter,18,tr(manual?"backList":"manual")));
+            addButton(new ConfigButton(25,x+2*quarter+8,y+159,quarter,18,tr("groups")));
+            addButton(new ConfigButton(26,x+3*quarter+12,y+159,w-3*quarter-12,18,I18n.format("ceqol.nav.basic")));
+        } else {
+            addButton(new ConfigButton(22,x,y+159,h,18,tr("held"))).enabled=mc.player!=null;
+            addButton(new ConfigButton(24,x+h+4,y+159,h,18,tr("binding")));
+        }
         addButton(new ConfigButton(30,x,y+195,h,19,I18n.format("ceqol.config.save")).primary());
         addButton(new ConfigButton(31,x+h+4,y+195,h,19,I18n.format("gui.cancel")));
     }
@@ -85,6 +98,9 @@ public final class DropScreen extends GuiScreen {
             manual=!manual;
             fields.clear();
             initGui();
+        } else if(b.id==26) {
+            if(!readFields()) return;
+            advanced=!advanced; manual=false; fields.clear(); initGui();
         } else if(b.id==25) {
             mc.displayGuiScreen(new DropGroups(this,o));
         } else if(b.id==24) {
@@ -92,7 +108,7 @@ public final class DropScreen extends GuiScreen {
         } else if(b.id==31) mc.displayGuiScreen(parent);
         else if(b.id==30) {
             if(!readFields()) return;
-            try { draft.save(); }
+            try { draft.saveFromMenu(ToolSwitch.DROP_HIGHLIGHT); }
             catch(IOException | RuntimeException failure) { error=I18n.format("ceqol.config.save_failed"); return; }
             mc.displayGuiScreen(parent);
         }
@@ -125,7 +141,7 @@ public final class DropScreen extends GuiScreen {
         String msg=error.isEmpty()?tr(manual?"guide":"pickHint"):error;
         drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,msg,w),width/2,y+181,error.isEmpty()?0xcccccc:0xff9999);
         for(GuiButton b:buttonList) if(b.isMouseOver() && b.id<30)
-            hint=b.id==25?"groups":b.id==24?"binding":b.id==23?"manual":b.id==22?"held":b.id>=20?"range":
+            hint=b.id==26?"advanced":b.id==25?"groups":b.id==24?"binding":b.id==23?"manual":b.id==22?"held":b.id>=20?"range":
                     b.id>=10?Rule.values()[b.id-10].name():Flag.values()[b.id].name();
         if(hint!=null) GuiUtils.drawHoveringText(Collections.singletonList(tr(hint+".tip")),mx,my,width,height,Math.min(220,width-18),fontRenderer);
     }

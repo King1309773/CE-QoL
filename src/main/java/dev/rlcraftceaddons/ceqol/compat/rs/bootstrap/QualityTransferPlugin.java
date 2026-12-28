@@ -20,6 +20,7 @@ import org.apache.logging.log4j.LogManager;
         "dev.rlcraftceaddons.ceqol.compat.glow.bootstrap.",
         "dev.rlcraftceaddons.ceqol.compat.ime.bootstrap.",
         "dev.rlcraftceaddons.ceqol.compat.memory.bootstrap.",
+        "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.",
         "dev.rlcraftceaddons.ceqol.compat.client.bootstrap."})
 public final class QualityTransferPlugin implements IFMLLoadingPlugin {
     @Override
@@ -27,7 +28,11 @@ public final class QualityTransferPlugin implements IFMLLoadingPlugin {
         return new String[]{TransferTransformer.class.getName(), FreeCamCullingTransformer.class.getName(),
                 ImeTextFieldTransformer.class.getName(), MobGlowTransformer.class.getName(),
                 "dev.rlcraftceaddons.ceqol.compat.memory.bootstrap.NetherStructureTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.ChampionTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.InControlTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.ParasiteEffectTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ClientExtrasTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.SessionTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ItemLockTransformer"};
     }
 

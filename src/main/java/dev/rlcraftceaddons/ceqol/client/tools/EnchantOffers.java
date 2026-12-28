@@ -5,7 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiEnchantment;
 import net.minecraft.enchantment.*;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.init.Items;
+import dev.rlcraftceaddons.ceqol.compat.client.OfferLedger;
 import net.minecraft.inventory.ContainerEnchantment;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
@@ -36,9 +36,11 @@ public final class EnchantOffers {
         ContainerEnchantment c=(ContainerEnchantment)mc.player.openContainer;
         ItemStack input=c.getSlot(0).getStack();
         if(c==container && c.xpSeed==masked && Arrays.equals(c.enchantLevels,levels)
-                && ItemStack.areItemStacksEqual(input,stack) && (offers!=null || --retry>0)) return;
+                && ItemStack.areItemStacksEqual(input,stack) && --retry>0) return;
+        if(c!=container || c.xpSeed!=masked || !Arrays.equals(c.enchantLevels,levels)
+                || !ItemStack.areItemStacksEqual(input,stack)) offers=null;
         container=c; stack=input.copy(); levels=c.enchantLevels.clone(); masked=c.xpSeed;
-        offers=null; retry=20;
+        retry=20;
         int ticket=++revision;
         MinecraftServer server=mc.getIntegratedServer();
         if(input.isEmpty() || server==null || !mc.isSingleplayer()) return;
@@ -53,25 +55,12 @@ public final class EnchantOffers {
             if(open.windowId!=window || !Arrays.equals(open.enchantLevels,expected)
                     || !ItemStack.areItemStacksEqual(snapshot,open.getSlot(0).getStack())) return;
             int seed=open.xpSeed;
+            List<List<EnchantmentData>> observed=OfferLedger.read(open);
             mc.addScheduledTask(()->{
                 if(ticket!=revision || mc.player==null || mc.player.openContainer!=c || (short)(seed & -16)!=(short)masked) return;
-                offers=calculate(snapshot,seed,expected);
+                offers=observed;
             });
         });
-    }
-
-    static List<List<EnchantmentData>> calculate(ItemStack item,int seed,int[] levels) {
-        List<List<EnchantmentData>> result=new ArrayList<>();
-        for(int i=0;i<3;i++) {
-            Random rng=new Random(seed+i);
-            List<EnchantmentData> list=new ArrayList<>();
-            if(levels[i]>0) {
-                list.addAll(EnchantmentHelper.buildEnchantmentList(rng,item.copy(),levels[i],false));
-                if(item.getItem()==Items.BOOK && list.size()>1) list.remove(rng.nextInt(list.size()));
-            }
-            result.add(list);
-        }
-        return result;
     }
 
     private int hovered(GuiEnchantment screen,int mouseX,int mouseY) {
@@ -114,7 +103,7 @@ public final class EnchantOffers {
             for(EnchantmentData d:offers.get(row)) lines.add("§b"+d.enchantment.getTranslatedName(d.enchantmentLevel));
         } else {
             if(clue!=null) lines.add(clue.getTranslatedName(lv));
-            lines.add("§7"+tr("onlyHint"));
+            lines.add("§7"+tr(offers!=null && !offers.get(row).isEmpty()?"offerMismatch":"onlyHint"));
         }
         return lines;
     }

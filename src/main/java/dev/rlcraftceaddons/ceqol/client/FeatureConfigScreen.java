@@ -32,7 +32,8 @@ final class FeatureConfigScreen extends GuiScreen {
             Feature.XAERO_BIOMES, Feature.EXTRA_TOOLTIPS,
             Feature.BAUBLE_REFILL, Feature.BAUBLE_REROLL, Feature.SCROLL_TOOLTIPS,
             Feature.WARN_WITHER, Feature.WARN_GORGON, Feature.WARN_ELDER,
-            Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP, Feature.NETHER_CLEANUP);
+            Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP, Feature.NETHER_CLEANUP, Feature.MINING_RESYNC,
+            Feature.LYCANITES_CHAMPIONS, Feature.RAGE_FIX, Feature.SENSES_FIX, Feature.LYCANITES_INCONTROL, Feature.STALE_PACKETS, Feature.RS_GEAR, Feature.RS_HOTBAR, Feature.RS_CONFIRM);
     private static final int CANCEL = SwitchFooter.BACK, PREVIOUS = 2, NEXT = 3, FIRST_FEATURE = 10;
     private final GuiScreen parent;
     private final Feature searchTarget;
@@ -206,7 +207,7 @@ final class FeatureConfigScreen extends GuiScreen {
 
     static String timing(Feature feature) {
         if (feature.restart) return "restart";
-        return feature == Feature.RS_QUALITY_TRANSFER ? "rs_scope" : "live";
+        return feature == Feature.RS_QUALITY_TRANSFER || feature == Feature.RS_GEAR || feature == Feature.RS_HOTBAR ? "rs_scope" : "live";
     }
 
     private void review() {
@@ -239,6 +240,10 @@ final class FeatureConfigScreen extends GuiScreen {
     private void confirm(EnumSet<Feature> before, EnumSet<Feature> after) {
         try {
             if (config.saveIfUnchanged(before, after)) {
+                java.util.List<SettingsSearch.Entry> updated=new java.util.ArrayList<>();
+                for(SettingsSearch.Entry entry:SettingsSearch.Entry.values())
+                    if(entry.feature!=null && before.contains(entry.feature)!=after.contains(entry.feature)) updated.add(entry);
+                NavigationState.record(updated);
                 mc.displayGuiScreen(parent);
                 return;
             }

@@ -144,8 +144,9 @@ def run_on(desktop, command, working, stdout, stderr, seconds, raw_arguments=Non
                 result = wait(process.process, 100)
                 samples += 1
                 # Never move the pointer or undo a restriction imposed by another app.
-                if cursor_rect() != original_clip:
-                    raise RuntimeError("Desktop cursor limits changed. Stopping the isolated child.")
+                observed_clip = cursor_rect()
+                if observed_clip != original_clip:
+                    raise RuntimeError(f"Desktop cursor limits changed from {original_clip} to {observed_clip}. Stopping the isolated child.")
                 if result == 0:
                     break
                 if result != 258 or time.monotonic() >= deadline:

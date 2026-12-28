@@ -73,9 +73,17 @@ final class FeatureAvailability {
             case SETTINGS_PINYIN: return loaded.test("jecharacters") ? "" : "JE Characters";
             case XAERO_BIOMES: return loaded.test("xaerominimap") || loaded.test("xaeroworldmap") ? "" : "Xaero";
             case SCRIPTED_DROPS: return loaded.test("crafttweaker") ? "" : "CraftTweaker";
+            case LYCANITES_INCONTROL:
+                if (!loaded.test("incontrol")) return "In Control!";
+                return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
+            case SENSES_FIX:
+            case RAGE_FIX: return loaded.test("srparasites") ? "" : "Scape and Run: Parasites";
+            case LYCANITES_CHAMPIONS:
+                if (!loaded.test("champions")) return "Champions";
+                return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
             case LYCANITES_DROPS: return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
             case LOOT_TABLE_DROPS: return loaded.test("loottweaker") ? "" : "LootTweaker";
-            case RS_QUALITY_TRANSFER: return loaded.test("refinedstorage") ? "" : "Refined Storage";
+            case RS_GEAR: case RS_HOTBAR: case RS_CONFIRM: case RS_QUALITY_TRANSFER: return loaded.test("refinedstorage") ? "" : "Refined Storage";
             case FULLSCREEN_IME:
                 return Util.getOSType() == Util.EnumOS.WINDOWS && loaded.test("cleanroom") ? "" : "Windows / Cleanroom";
             default: return "";
@@ -85,8 +93,9 @@ final class FeatureAvailability {
     static State resolve(Feature feature, boolean active, boolean saved, boolean missing,
                          boolean multiplayer, boolean chinese, boolean dropsHidden) {
         if (missing) return State.MISSING;
-        if (feature == Feature.RS_QUALITY_TRANSFER && multiplayer) return State.SERVER_CONTROLLED;
-        if (multiplayer && (feature == Feature.NETHER_CLEANUP || feature == Feature.RAIDS_CLEANUP || feature == Feature.CARPET_CLEANUP
+        if ((feature == Feature.SENSES_FIX || feature == Feature.LYCANITES_INCONTROL
+                || feature == Feature.RAGE_FIX || feature == Feature.LYCANITES_CHAMPIONS || feature == Feature.RS_QUALITY_TRANSFER || feature == Feature.RS_GEAR || feature == Feature.RS_HOTBAR) && multiplayer) return State.SERVER_CONTROLLED;
+        if (multiplayer && (feature == Feature.RS_CONFIRM || feature == Feature.MINING_RESYNC || feature == Feature.NETHER_CLEANUP || feature == Feature.RAIDS_CLEANUP || feature == Feature.CARPET_CLEANUP
                 || feature == Feature.QUALITY_PREVIEW || feature == Feature.QUALITY_TARGET_NOTICE
                 || feature == Feature.QUALITY_TARGET_PROTECTION)) return State.SINGLEPLAYER;
         if ((feature == Feature.CHINESE_TRANSLATIONS || feature == Feature.XAERO_BIOMES) && !chinese) return State.CHINESE_ONLY;

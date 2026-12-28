@@ -39,7 +39,9 @@ public final class CEQoLConfigScreen extends GuiScreen {
             SHARED_SETTINGS = 16, TOOLS = 18, SHORTCUTS = 19, COMPATIBILITY = 21;
     private static final int FIRST_TAB = 10;
     private static final int CLEAR_SEARCH = 12, PREVIOUS_RESULT_PAGE = 13, NEXT_RESULT_PAGE = 14;
-    private static final int GUIDE = 17;
+    private static final int GUIDE = 17, RECENT=22, QUICK=40;
+    private List<SettingsSearch.Entry> quick=Collections.emptyList();
+    private boolean quickRow;
     private static final int FIRST_RESULT = 100, RESULTS_PER_PAGE = 4;
     private static final int FAVORITES = 20, FIRST_CATEGORY = 30;
     private static final int[][] GROUPS = {{30,32,34,36},{31,33,35,37}};
@@ -82,14 +84,16 @@ public final class CEQoLConfigScreen extends GuiScreen {
             return;
         }
 
-        twoColumns = width >= 320 && height >= 224;
-        panelWidth = Math.min(twoColumns ? 404 : 286, width - 16);
-        rowsTop = twoColumns ? 70 : 77;
-        detailLine = twoColumns && height >= 240;
-        int detailSpace = detailLine ? 15 : 0;
-        cardHeight = Math.min(26, (height - rowsTop - 52 - detailSpace) / 4);
-        footerTop = rowsTop + 4 * cardHeight + 3 * 4 + 9 + detailSpace;
-        panelHeight = footerTop + 28;
+        HomeLayout layout=new HomeLayout(width,height);
+        twoColumns=layout.twoColumns;
+        panelWidth=layout.width;
+        quickRow=layout.quickRow;
+        quick=navigation.quick();
+        rowsTop=layout.rowsTop;
+        detailLine=layout.detailLine;
+        cardHeight=layout.cardHeight;
+        footerTop=layout.footerTop;
+        panelHeight=layout.height;
         panelX = (width - panelWidth) / 2;
         panelY = (height - panelHeight) / 2;
         int contentWidth = panelWidth - 2 * PADDING;
@@ -131,6 +135,18 @@ public final class CEQoLConfigScreen extends GuiScreen {
         if (showResults) {
             addResults(contentWidth);
         } else if (twoColumns) {
+            if(quickRow) {
+                int recentWidth=Math.min(72,contentWidth/5);
+                int slot=(contentWidth-recentWidth-4*quick.size())/quick.size();
+                for(int i=0;i<quick.size();i++) {
+                    SettingsSearch.Entry entry=quick.get(i);
+                    String name=I18n.format(entry.titleKey);
+                    addButton(new MenuButton(QUICK+i,panelX+PADDING+i*(slot+4),panelY+56,slot,19,
+                            (navigation.pinned(entry)?"★ ":"")+name,nav("quickHint",name),ItemStack.EMPTY,false));
+                }
+                addButton(new MenuButton(RECENT,panelX+panelWidth-PADDING-recentWidth,panelY+56,
+                        recentWidth,19,nav("RECENT"),nav("recentHint"),ItemStack.EMPTY,false));
+            }
             for (int group = 0; group < GROUPS.length; group++) {
                 addGroup(group, columnX(group), panelY + rowsTop, cardHeight);
             }
@@ -190,7 +206,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
             Result result = results.get(i);
             int y = panelY + rowsTop + (i - start) * (cardHeight + 4);
             ItemStack image = icon(result.entry.screen);
-            int available = contentWidth - (image.isEmpty() || cardHeight < 23 ? 8 : 45);
+            int available = contentWidth - (image.isEmpty() || cardHeight < 20 ? 8 : 45);
             String source = result.entry.source();
             String title = SettingLabel.inline(fontRenderer, available, result.title, source);
             String detail = !source.isEmpty() && !source.equalsIgnoreCase(result.title) && title.equals(result.title)
@@ -250,6 +266,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
     @Override protected void actionPerformed(GuiButton button) {
         if (!button.enabled) return;
         switch (button.id) {
+            case RECENT: mc.displayGuiScreen(new CategoryScreen(this,Category.RECENT,null)); break;
             case CLEAR_SEARCH: setQuery(""); break;
             case PREVIOUS_RESULT_PAGE: turnResults(-1); break;
             case NEXT_RESULT_PAGE: turnResults(1); break;
@@ -260,20 +277,28 @@ public final class CEQoLConfigScreen extends GuiScreen {
                 break;
             default:
                 if (button.id >= FIRST_RESULT) {
-                    Result result = results.get(button.id - FIRST_RESULT);
-                    SettingsSearch.Entry entry = result.entry;
-                    if (entry.feature != null) mc.displayGuiScreen(new CategoryScreen(this,Category.of(entry),entry));
-                    else if (entry.screen==TOOLS) mc.displayGuiScreen(toolPage(this,entry,false));
-                    else openEntry(this,entry.screen,entry.control,entry.feature);
+                    openSetting(results.get(button.id-FIRST_RESULT).entry);
+                } else if(button.id>=QUICK && button.id<QUICK+quick.size()) {
+                    openSetting(quick.get(button.id-QUICK));
                 } else if (button.id>=FIRST_CATEGORY && button.id<FIRST_CATEGORY+8) {
                     mc.displayGuiScreen(new CategoryScreen(this,Category.values()[button.id-FIRST_CATEGORY],null));
                 } else if (button.id==FAVORITES || button.id==BACKUP) {
                     mc.displayGuiScreen(new CategoryScreen(this,button.id==BACKUP?Category.BACKUPS:Category.FAVORITES,null));
                 } else if (button.id==DONE) mc.displayGuiScreen(parent);
-                else if (button.id==GUIDE) openGuide();
+                else if (button.id==GUIDE) mc.displayGuiScreen(new WelcomeScreen(this,false));
                 else openEntry(this,button.id,-1,null);
                 break;
         }
+    }
+
+    private void openSetting(SettingsSearch.Entry entry) {
+        if(entry.feature!=null || entry==SettingsSearch.Entry.PLAN_BOOKS || entry==SettingsSearch.Entry.QUICK_POINT
+                || entry==SettingsSearch.Entry.ENCHANT_OFFERS) {
+            mc.displayGuiScreen(new CategoryScreen(this,Category.of(entry),entry));
+        } else if(entry==SettingsSearch.Entry.FISHING_KEY && com.northwestwind.forgeautofish.keybind.KeyBinds.autofish!=null) {
+            mc.displayGuiScreen(new ShortcutScreen(this,com.northwestwind.forgeautofish.keybind.KeyBinds.autofish));
+        } else if(entry.screen==TOOLS) mc.displayGuiScreen(toolPage(this,entry,CategoryDraft.tool(entry)!=null));
+        else openEntry(this,entry.screen,entry.control,entry.feature);
     }
 
     static void openEntry(GuiScreen from,int id,int control,Feature feature) {
@@ -301,7 +326,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
 
     static String nav(String key,Object... args) { return I18n.format("ceqol.nav."+key,args); }
 
-    private void openGuide() {
+    void openGuide() {
         List<Line> content = new ArrayList<>();
         content.add(new Line(tr("guide.search"), 0xCCCCCC));
         content.add(new Line(nav("guide"), 0xCCCCCC));
@@ -385,6 +410,11 @@ public final class CEQoLConfigScreen extends GuiScreen {
     }
 
     @Override public void updateScreen() {
+        if (!compact && mc.currentScreen==this && navigation.firstVisit() && query.isEmpty()) {
+            navigation.dismiss();
+            mc.displayGuiScreen(new WelcomeScreen(this,true));
+            return;
+        }
         if (search != null) search.updateCursorCounter();
     }
 
@@ -464,7 +494,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
     private void drawHeadings() {
         drawString(fontRenderer, header,
                 panelX + PADDING, panelY + 10, 0xFFFFFF);
-        if (twoColumns && !showResults) {
+        if (twoColumns && !showResults && !quickRow) {
             drawString(fontRenderer,sectionHint,panelX+PADDING,panelY+57,MUTED_INK);
         }
         int dividerY = panelY + footerTop - 4;
@@ -515,7 +545,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
 
         @Override protected void drawContents(Minecraft minecraft, int labelColor) {
             FontRenderer font = minecraft.fontRenderer;
-            if (icon.isEmpty() || height < 23) {
+            if (icon.isEmpty() || height < 20) {
                 measure(font, width - 8, false);
                 super.drawContents(minecraft, labelColor);
                 return;
@@ -550,6 +580,8 @@ public final class CEQoLConfigScreen extends GuiScreen {
     }
 
     static GuiScreen toolPage(GuiScreen parent,SettingsSearch.Entry entry,boolean category) {
+        if(category && dev.rlcraftceaddons.ceqol.client.tools.ToolBasics.supports(CategoryDraft.tool(entry)))
+            return new dev.rlcraftceaddons.ceqol.client.tools.ToolBasics(parent,CategoryDraft.tool(entry),entry.control,entry.titleKey);
         switch(entry) {
             case ITEM_LOCK:return new dev.rlcraftceaddons.ceqol.client.tools.LockSettingsScreen(parent);
             case CAMERA:return new dev.rlcraftceaddons.ceqol.client.tools.CameraSettingsScreen(parent);

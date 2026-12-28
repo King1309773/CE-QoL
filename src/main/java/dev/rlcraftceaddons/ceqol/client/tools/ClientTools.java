@@ -34,6 +34,8 @@ public final class ClientTools {
         MinecraftForge.EVENT_BUS.register(new ContainerHighlights());
         MinecraftForge.EVENT_BUS.register(new MobHighlights());
         MinecraftForge.EVENT_BUS.register(new QuickActions());
+        dev.rlcraftceaddons.ceqol.compat.client.OfferLedger.observeWhen(
+                ()->ToolSettings.live.actions.contains(ToolSettings.Action.PREVIEW));
         MinecraftForge.EVENT_BUS.register(new EnchantOffers());
         MinecraftForge.EVENT_BUS.register(new ExtraTooltips());
         MinecraftForge.EVENT_BUS.register(new SpawnerAlerts());

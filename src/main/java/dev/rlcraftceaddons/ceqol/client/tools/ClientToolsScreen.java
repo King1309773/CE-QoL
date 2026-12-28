@@ -57,6 +57,13 @@ public final class ClientToolsScreen extends GuiScreen {
         if (tab >= 3 && tab <= 6) group = tab - 3;
     }
 
+    private String basicTitle;
+    ClientToolsScreen(GuiScreen parent,int tab,ToolSwitch focus,ToolSettings draft,String title) {
+        this(parent,tab,focus);
+        this.draft=draft;
+        this.basicTitle=title;
+    }
+
     public ClientToolsScreen highlightOption(int id) {
         searchButton=id;
         performance = tab == 3 && id == 62;
@@ -128,6 +135,7 @@ public final class ClientToolsScreen extends GuiScreen {
         int third = (span - 8) / 3, half = (span - 4) / 2;
         int tabWidth = (span+4)/KEYS.length-4;
         if (focus==null) for (int i = 0; i < KEYS.length; ++i) button(10+i,x+i*(tabWidth+4),top+21,tabWidth,tr(KEYS[i])).selected(tab == i);
+        if(basicTitle!=null) button(90,x+span-86,top+20,86,I18n.format("ceqol.nav.basic"));
         if (tab < 3) button(2, x, footer, third, tr("import"));
         if (tab == 3) button(62, x, footer, third, tr("mobs.performance"));
         int saveWidth=tab==4?half:third;
@@ -324,6 +332,10 @@ public final class ClientToolsScreen extends GuiScreen {
 
     @Override protected void actionPerformed(GuiButton b) {
         message = null;
+        if(b.id==90) {
+            if(accept()) mc.displayGuiScreen(new ToolBasics(parent,focus,tab==3?7:tab,basicTitle,draft));
+            return;
+        }
         if (b.id >= 100) {
             SoundPreset p = PRESETS[b.id-100];
             if (!draft.presets.add(p)) draft.presets.remove(p);
@@ -384,7 +396,8 @@ public final class ClientToolsScreen extends GuiScreen {
             case 0:
                 if (!accept()) return;
                 try {
-                    draft.save();
+                    draft.saveFromMenu(focus==null?new ToolSwitch[]{ToolSwitch.CONTAINER_GLOW,ToolSwitch.ANVIL_LEVEL,
+                            ToolSwitch.MUTE_SOUNDS,ToolSwitch.RARE,ToolSwitch.AUTO_ROLL}[tab]:focus);
                 } catch (IOException | RuntimeException ex) {
                     message = I18n.format("ceqol.config.save_failed");
                     return;
@@ -471,7 +484,8 @@ public final class ClientToolsScreen extends GuiScreen {
         drawCenteredString(fontRenderer, tr(performance ? "mobs.performance" : roster ? "mobs.roster" : focus==null ? "title" : tab==4?"AUTO":KEYS[tab]), width/2,top+5,0xffffff);
         if (focus!=null && !roster && !performance) {
             String hint=tab==4 ? tr("roll.config") : tr(KEYS[tab]+".hint");
-            drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,hint,span),width/2,top+25,0xcccccc);
+            int room=basicTitle==null?span:span-90;
+            drawCenteredString(fontRenderer,ConfigButton.fit(fontRenderer,hint,room),x+room/2,top+25,0xcccccc);
         }
         if (tab < 3) line(tr(KEYS[tab]+".enable"),x,y(0),tab==2 ? span-155 : span-62,0xffffff);
         if (performance) {

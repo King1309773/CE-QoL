@@ -16,9 +16,13 @@ public final class SettingLabel {
             case WARN_GORGON: return "Ice and Fire";
             case BAUBLE_REFILL: case BAUBLE_REROLL: return "Bountiful Baubles";
             case RAIDS_CLEANUP: return "Raids Backport";
+            case LYCANITES_INCONTROL: return "In Control!";
+            case SENSES_FIX:
+            case RAGE_FIX: return "Scape and Run: Parasites";
+            case LYCANITES_CHAMPIONS: return "Lycanites Mobs / Champions";
             case NETHER_CLEANUP: return "Unseen’s Nether Backport";
             case CARPET_CLEANUP: return "Forged Carpet";
-            case RS_QUALITY_TRANSFER: return "Refined Storage";
+            case RS_GEAR: case RS_HOTBAR: case RS_CONFIRM: case RS_QUALITY_TRANSFER: return "Refined Storage";
             case SCRIPTED_DROPS: return "CraftTweaker";
             case MOB_DROP_LOOKUP_SHORTCUT: return "HEI / JEI";
             case SETTINGS_PINYIN: case HEI_PINYIN: return "JE Characters";

@@ -26,13 +26,14 @@ public final class AutoFishConfigScreen extends GuiScreen {
     private int reelLimit = AutoFishSettings.confirmedReelLimit;
     private List<String> startLines = Collections.emptyList();
     private int panelWidth, panelLeft, footerY, lineHeight, stopTop, displayTop;
-    private boolean compact, showSections, splitOffsets;
+    private boolean compact, showSections, splitOffsets, advanced;
     private int top;
 
     public AutoFishConfigScreen(GuiScreen parent) { this(parent, -1); }
     AutoFishConfigScreen(GuiScreen parent, int searchTarget) {
         this.parent = parent;
         this.searchTarget = searchTarget;
+        advanced=searchTarget==REEL_LIMIT_READOUT;
     }
 
     private static String tr(String key, Object... args) {
@@ -86,14 +87,20 @@ public final class AutoFishConfigScreen extends GuiScreen {
         int half = (panelWidth - 4) / 2;
         addButton(new ConfigButton(2, panelLeft, stopRows, panelWidth, rowHeight, tr("protect", state(protect))).toggle(protect));
         addNumberRow(3, 30, 4, stopRows + step, rowHeight, tr("reserve", reserve));
-        addNumberRow(10, REEL_LIMIT_READOUT, 11, stopRows + 2 * step, rowHeight,
+        if(!advanced) addButton(new ConfigButton(99,panelLeft,stopRows+2*step,panelWidth,rowHeight,I18n.format("ceqol.nav.advanced")));
+        else addNumberRow(10, REEL_LIMIT_READOUT, 11, stopRows + 2 * step, rowHeight,
                 tr("reel_limit", reelLimit == 0 ? tr("unlimited") : reelLimit));
         addButton(new ConfigButton(1, panelLeft, displayRows, panelWidth, rowHeight, tr("status", state(status))).toggle(status));
         splitOffsets = half >= 114;
-        addOffset(5, panelLeft, displayRows + step, half, rowHeight, tr("left", x));
-        addOffset(6, right - half, displayRows + step, half, rowHeight, tr("up", bottom));
-        addButton(new ConfigButton(7, panelLeft, displayRows + 2 * step, half, rowHeight, tr("keys")));
-        addButton(new ConfigButton(8, right - half, displayRows + 2 * step, half, rowHeight, tr("position_reset")));
+        if(advanced) {
+            addOffset(5, panelLeft, displayRows + step, half, rowHeight, tr("left", x));
+            addOffset(6, right - half, displayRows + step, half, rowHeight, tr("up", bottom));
+            addButton(new ConfigButton(99, panelLeft, displayRows + 2 * step, half, rowHeight, I18n.format("ceqol.nav.basic")));
+            addButton(new ConfigButton(8, right - half, displayRows + 2 * step, half, rowHeight, tr("position_reset")));
+        } else {
+            addButton(new ConfigButton(7,panelLeft,displayRows+step,panelWidth,rowHeight,tr("keys")))
+                    .packedFGColour=KeyBinds.autofish!=null && KeyBinds.autofish.getKeyCode()==0?0xffd073:0xdddddd;
+        }
 
         int third = (panelWidth - 8) / 3;
         addButton(new ConfigButton(0, panelLeft, footerY, third, footerHeight, I18n.format("ceqol.config.save")).primary());
@@ -132,7 +139,14 @@ public final class AutoFishConfigScreen extends GuiScreen {
         if(!button.enabled)return;
         switch(button.id) {
             case 0:
-                try {AutoFishConfig.apply(status,protect,reserve,x,bottom,reelLimit);mc.displayGuiScreen(parent);}
+                boolean changed=status!=AutoFishSettings.showStatus || protect!=AutoFishSettings.protectRod
+                        || reserve!=AutoFishSettings.durabilityReserve || x!=AutoFishSettings.hudX
+                        || bottom!=AutoFishSettings.hudBottom || reelLimit!=AutoFishSettings.confirmedReelLimit;
+                try {
+                    AutoFishConfig.apply(status,protect,reserve,x,bottom,reelLimit);
+                    if(changed) NavigationState.changed("FISH_PAGE");
+                    mc.displayGuiScreen(parent);
+                }
                 catch(IOException failure) {failed=true;}
                 return;
             case 9:mc.displayGuiScreen(parent);return;
@@ -146,6 +160,7 @@ public final class AutoFishConfigScreen extends GuiScreen {
             case 8:x=8;bottom=58;break;
             case 10:reelLimit=Math.max(0,reelLimit-(isShiftKeyDown()?10:1));break;
             case 11:reelLimit=Math.min(AutoFishSettings.MAX_CONFIRMED_REELS,reelLimit+(isShiftKeyDown()?10:1));break;
+            case 99: advanced=!advanced;break;
             case GUIDE: openGuide(); return;
             default:return;
         }
@@ -194,6 +209,7 @@ public final class AutoFishConfigScreen extends GuiScreen {
 
     private String tooltip(int id) {
         switch (id) {
+            case 99: return advanced?"position_hint":"reel_limit_hint";
             case 1: return "status_hint";
             case 2: case 3: case 4: case 30: return "protect_hint";
             case 5: case 6: case 13: case 14: case 32: case 33: return splitOffsets ? "step_hint" : "position_hint";

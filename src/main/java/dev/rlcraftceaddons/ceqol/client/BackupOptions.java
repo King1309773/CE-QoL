@@ -4,6 +4,7 @@ import com.google.gson.*;
 import dev.rlcraftceaddons.ceqol.client.tools.ToolSettings;
 import dev.rlcraftceaddons.ceqol.config.Feature;
 import dev.rlcraftceaddons.ceqol.config.FeatureConfig;
+import dev.rlcraftceaddons.ceqol.presets.PersonalBackupService;
 import dev.rlcraftceaddons.ceqol.presets.PersonalBackupService.Group;
 import dev.rlcraftceaddons.ceqol.presets.PersonalBackupService.StaleBackupException;
 import java.io.*;
@@ -99,7 +100,7 @@ public final class BackupOptions {
     }
 
     public static BackupOptions decode(JsonObject document) throws IOException {
-        return decode(document, 14);
+        return decode(document, PersonalBackupService.VERSION);
     }
 
     // Validate each legacy schema but leave settings added later out of the restore plan.
@@ -111,12 +112,17 @@ public final class BackupOptions {
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
             }
-            if (version < 14) {
+            if (version < 19) {
                 Map<String,String> migrated = new LinkedHashMap<>(values);
                 Map<String,String> defaults = encodeTools(new ToolSettings());
                 List<Feature> addedFeatures = new ArrayList<>();
                 if (version < 7) Collections.addAll(addedFeatures, Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP);
                 if (version < 8) addedFeatures.add(Feature.NETHER_CLEANUP);
+                if (version < 15) addedFeatures.add(Feature.MINING_RESYNC);
+                Collections.addAll(addedFeatures, Feature.SENSES_FIX, Feature.LYCANITES_INCONTROL);
+                if (version < 18) addedFeatures.add(Feature.RAGE_FIX);
+                if (version < 17) addedFeatures.add(Feature.LYCANITES_CHAMPIONS);
+                if (version < 16) Collections.addAll(addedFeatures, Feature.STALE_PACKETS, Feature.RS_GEAR, Feature.RS_HOTBAR, Feature.RS_CONFIRM);
                 for (Feature feature : addedFeatures) {
                     String key = "features." + feature.key;
                     if (values.containsKey(key)) throw new IOException("Unexpected legacy option "+key);
@@ -126,7 +132,7 @@ public final class BackupOptions {
                 if(version==11) Collections.addAll(added,"itemlock.SMART","itemlock.FOLLOW",
                         "itemlock.WARN","itemlock.PREVENT","itemlock.limit");
                 for(String key:defaults.keySet()) {
-                    if(version<13 && key.startsWith("drops.") || Arrays.asList("drops.SELF","drops.ARROWS",
+                    if(version<13 && key.startsWith("drops.") || version<14 && Arrays.asList("drops.SELF","drops.ARROWS",
                             "drops.STAR","drops.details","drops.disabledGroups").contains(key) || version<11 && key.startsWith("itemlock.") || version<10 && key.startsWith("camera.")) added.add(key);
                 }
                 if (version < 9) added.add("sounds.volume");
