@@ -44,7 +44,16 @@ public enum Feature {
     LYCANITES_CHAMPIONS("lycanitesChampions", false, false),
     RAGE_FIX("rageFix", false, false),
     SENSES_FIX("sensesFix", false, false),
-    LYCANITES_INCONTROL("lycanitesInControl", false, false);
+    LYCANITES_INCONTROL("lycanitesInControl", false, false),
+    PERF_HUD("perfHud", false, false),
+    PERF_LOG("perfLog", false, false),
+    TILE_SCAN("tileScan", false, false),
+    PARTICLE_CAP("particleCap", false, false),
+    FAR_EFFECTS("farEffects", false, false),
+    FAR_CREATURES("farCreatures", false, false),
+    FILTER_CHECK("filterCheck", false, false),
+    LYCANITES_INFERNAL("lycanitesInfernal", false, false),
+    LYCANITES_PIERCE("lycanitesPierce", false, false);
 
     public final String key;
     public final boolean restart;

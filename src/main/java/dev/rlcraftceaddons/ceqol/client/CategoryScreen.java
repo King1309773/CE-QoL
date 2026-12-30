@@ -24,7 +24,7 @@ import static dev.rlcraftceaddons.ceqol.client.ConfigButton.fit;
 /** One menu for a category or a list of favorites. No mod discovery or file reads in drawScreen. */
 final class CategoryScreen extends GuiScreen {
     private static final int BACK=SwitchFooter.BACK, PREV=2, NEXT=3, FILTER=4, RESET=5;
-    private static final int SWITCH=10, TOOL=60, PIN=200, OPEN=400, KEY=600;
+    private static final int SWITCH=10, TOOL=100, PIN=200, OPEN=400, KEY=600;
     private final GuiScreen parent;
     private final Category category;
     private final Entry target;
@@ -55,6 +55,7 @@ final class CategoryScreen extends GuiScreen {
     }
     private static boolean details(Entry e) {
         switch(e) {
+            case LYCANITES_PIERCE: return true;
             case QUICK_POINT: case PLAN_BOOKS: case FISHING_KEY: case ENCHANT_OFFERS: return false;
             default: return e.feature==null;
         }
@@ -78,6 +79,7 @@ final class CategoryScreen extends GuiScreen {
         if (e==Entry.FISHING_KEY || e==Entry.FISH_PAGE) return KeyBinds.autofish;
         String key;
         switch (e) {
+            case PERF_HUD: key="key.ceqol.performance"; break;
             case MOB_DROP_SHORTCUT: key="key.ceqol.mob_drops"; break;
             case CONTAINER_GLOW: key="ceqol.tools.key"; break;
             case DROP_HIGHLIGHT: key="ceqol.tools.drops.key"; break;
@@ -387,11 +389,12 @@ final class CategoryScreen extends GuiScreen {
         } else if (b.id>=OPEN) {
             Entry e=Entry.values()[b.id-OPEN];
             Runnable open=()->{
-                if (e.screen==CEQoLConfigScreen.TOOLS) {
+                if (e==Entry.LYCANITES_PIERCE) mc.displayGuiScreen(new PierceScreen(this));
+                else if (e.screen==CEQoLConfigScreen.TOOLS) {
                     mc.displayGuiScreen(CEQoLConfigScreen.toolPage(this,e,true));
                 } else CEQoLConfigScreen.openEntry(this,e.screen,e.control,e.feature);
             };
-            if (e.screen==CEQoLConfigScreen.TOOLS && draft.edits.keySet().stream().anyMatch(k->CategoryDraft.tool(k)!=null))
+            if ((e==Entry.LYCANITES_PIERCE && !draft.edits.isEmpty()) || (e.screen==CEQoLConfigScreen.TOOLS && draft.edits.keySet().stream().anyMatch(k->CategoryDraft.tool(k)!=null)))
                 review(open);
             else open.run();
         } else if (b.id>=PIN) {

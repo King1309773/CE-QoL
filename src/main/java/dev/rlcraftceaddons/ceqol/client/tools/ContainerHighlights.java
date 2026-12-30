@@ -92,10 +92,7 @@ public final class ContainerHighlights {
         pending = null;
     }
 
-    @SubscribeEvent
-    public void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
-        Minecraft mc = Minecraft.getMinecraft();
+    boolean due(Minecraft mc) {
         ToolSettings t = ToolSettings.live;
         if (world != mc.world || previous != t) {
             if (world != mc.world) opened.clear();
@@ -120,18 +117,24 @@ public final class ContainerHighlights {
             if (!boxes.isEmpty()) boxes.clear();
             pending = null;
             scanTicks = 0;
-            return;
+            return false;
         }
         checkOpen(mc);
-        if (--scanTicks > 0) return;
+        if (--scanTicks > 0) return false;
         scanTicks = 10;
         boxes.clear();
         if (t.skipOpened) opened.entrySet().removeIf(e -> world.isBlockLoaded(e.getKey())
                 && world.getBlockState(e.getKey()).getBlock() != e.getValue());
+        return true;
+    }
+
+    void scan(Minecraft mc, List<TileEntity> spawners) {
+        ToolSettings t = ToolSettings.live;
         for (TileEntity te : world.loadedTileEntityList) {
             if (te == null || te.isInvalid()) continue;
             BlockPos pos = te.getPos();
             if (mc.player.getDistanceSqToCenter(pos) > t.range * t.range || !world.isBlockLoaded(pos)) continue;
+            if (spawners!=null && te instanceof net.minecraft.tileentity.TileEntityMobSpawner) spawners.add(te);
             if (t.skipOpened && opened.containsKey(pos)) continue;
             Block block = te.getBlockType();
             if (!listed(t, block)) continue;

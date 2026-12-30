@@ -525,6 +525,7 @@ public final class PersonalBackupServiceTest {
         assertEquals(fields,options(service.exportCurrent()).get("options"));
         dropLocks(fields);
         backup.addProperty("version",10);
+        dropPerformance(fields);
         fields.addProperty("camera.healthThreshold","56");
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
@@ -549,6 +550,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         backup.addProperty("version",18);
+        dropPerformance(fields);
         fields.remove(senses);
         fields.remove(stats);
         fields.addProperty("features.rageFix","true");
@@ -572,6 +574,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         backup.addProperty("version",17);
+        dropPerformance(fields);
         fields.remove("features.sensesFix");
         fields.remove("features.lycanitesInControl");
         fields.remove(key);
@@ -595,6 +598,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         backup.addProperty("version",16);
+        dropPerformance(fields);
         fields.remove("features.sensesFix");
         fields.remove("features.lycanitesInControl");
         fields.remove("features.rageFix");
@@ -619,6 +623,7 @@ public final class PersonalBackupServiceTest {
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         JsonObject local=options(service.exportCurrent()).getAsJsonObject("options");
         backup.addProperty("version",15);
+        dropPerformance(fields);
         for(String key:added) fields.remove("features."+key);
         fields.addProperty("features.miningResync","false");
         Files.write(file,PresetJson.encode(backup));
@@ -638,6 +643,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         backup.addProperty("version",14);
+        dropPerformance(fields);
         fields.remove("features.miningResync");
         for (String key : java.util.Arrays.asList("stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl")) fields.remove("features."+key);
         fields.addProperty("features.fishingSummary","false");
@@ -663,6 +669,7 @@ public final class PersonalBackupServiceTest {
         JsonObject saved=options(service.exportCurrent()).getAsJsonObject("options");
         assertEquals(fields,saved);
         backup.addProperty("version",13);
+        dropPerformance(fields);
         fields.remove("features.miningResync");
         for (String key : java.util.Arrays.asList("stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl")) fields.remove("features."+key);
         for(String key:Arrays.asList("SELF","STAR","ARROWS","disabledGroups","details")) fields.remove("drops."+key);
@@ -685,6 +692,7 @@ public final class PersonalBackupServiceTest {
         service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
         assertEquals(fields,options(service.exportCurrent()).get("options"));
         backup.addProperty("version",11);
+        dropPerformance(fields);
         fields.remove("features.miningResync");
         for (String key : java.util.Arrays.asList("stalePackets","rsGear","rsHotbar","rsConfirm","lycanitesChampions","rageFix","sensesFix","lycanitesInControl")) fields.remove("features."+key);
         fields.entrySet().removeIf(entry->entry.getKey().startsWith("drops."));
@@ -724,6 +732,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(TOOLS)));
         backup.addProperty("version",9);
+        dropPerformance(fields);
         dropCamera(fields);
         fields.addProperty("actions.CAMERA","true");
         Files.write(file,PresetJson.encode(backup));
@@ -741,6 +750,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(SOUNDS)));
         backup.addProperty("version",8);
+        dropPerformance(fields);
         dropCamera(fields);
         fields.remove("sounds.volume");
         fields.addProperty("sounds.enabled","true");
@@ -759,6 +769,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         backup.addProperty("version",7);
+        dropPerformance(fields);
         dropCamera(fields);
         fields.remove("sounds.volume");
         fields.remove("features.netherCleanup");
@@ -782,6 +793,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
         backup.addProperty("version",6);
+        dropPerformance(fields);
         fields.remove("features.raidsCleanup");
         fields.remove("features.carpetCleanup");
         dropCamera(fields);
@@ -819,7 +831,7 @@ public final class PersonalBackupServiceTest {
     private void legacyHighlightRestore(int schema) throws Exception {
         Path file = service.exportCurrent();
         JsonObject backup = options(file);
-        assertEquals(19, backup.get("version").getAsInt());
+        assertEquals(22, backup.get("version").getAsInt());
         JsonObject fields = backup.getAsJsonObject("options");
         fields.addProperty("mobs.rareBox","false");
         fields.addProperty("mobs.championColor","255");
@@ -837,6 +849,7 @@ public final class PersonalBackupServiceTest {
         Files.write(file,PresetJson.encode(backup));
         try { service.read(file); fail("accepted incomplete v7"); } catch (IOException expected) {}
         backup.addProperty("version",schema);
+        dropPerformance(fields);
         fields.addProperty("mobs.stars","6");
         Files.write(file,PresetJson.encode(backup));
         PersonalBackupService.ApplyPreview plan = service.preview(service.read(file),EnumSet.of(MOBS));
@@ -846,6 +859,8 @@ public final class PersonalBackupServiceTest {
         Path checkpoint = config.resolve("ceqol/personal-backup-undo/last.json");
         JsonObject oldUndo = options(checkpoint);
         oldUndo.addProperty("version",schema);
+        dropPerformance(oldUndo.getAsJsonObject("options_before"));
+        dropPerformance(oldUndo.getAsJsonObject("options_after"));
         dropDisplay(oldUndo.getAsJsonObject("options_before"));
         dropDisplay(oldUndo.getAsJsonObject("options_after"));
         if (schema==4)
@@ -953,5 +968,103 @@ public final class PersonalBackupServiceTest {
         assertEquals("64",restored.get("containers.range").getAsString());
         assertEquals("false",restored.get("features.warnWither").getAsString());
         assertFalse(service.hasUndo());
+    }
+    private static final String[] PERFORMANCE={"perfHud","perfLog","tileScan","particleCap","farEffects","farCreatures","filterCheck"};
+    private static void dropPierce(JsonObject fields) {
+        fields.remove("features.lycanitesPierce");
+        for (dev.rlcraftceaddons.ceqol.config.PierceSettings.Option o:
+                dev.rlcraftceaddons.ceqol.config.PierceSettings.Option.values()) fields.remove(o.field());
+    }
+
+    private static void dropPerformance(JsonObject fields) {
+        dropPierce(fields);
+        fields.remove("features.lycanitesInfernal");
+        for(String id:PERFORMANCE) fields.remove("features."+id);
+    }
+
+    @Test public void pierceSettingsRoundTripAndSurviveV21() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        assertFalse(fields.get("features.lycanitesPierce").getAsBoolean());
+        for(String id:new String[]{"lycanitesPierce","pierceScale","pierceLimit","piercePlayers","pierceEnchant","pierceResist"})
+            fields.addProperty("features."+id,Boolean.toString(id.equals("lycanitesPierce")));
+        fields.addProperty("features.pierceCap","22");
+        fields.addProperty("features.piercePercent","65");
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.ApplyPreview plan=service.preview(service.read(file),EnumSet.of(FEATURES));
+        assertEquals(8,plan.changeCount());
+        service.apply(plan);
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        service.undo(service.previewUndo());
+        assertEquals("30",options(service.exportCurrent()).getAsJsonObject("options").get("features.pierceCap").getAsString());
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        JsonObject expected=options(service.exportCurrent()).getAsJsonObject("options");
+        backup.addProperty("version",21);
+        dropPierce(fields);
+        fields.addProperty("features.perfHud","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        expected.addProperty("features.perfHud","true");
+        assertEquals(expected,options(service.exportCurrent()).get("options"));
+        service.undo(service.previewUndo());
+        expected.addProperty("features.perfHud","false");
+        assertEquals(expected,options(service.exportCurrent()).get("options"));
+    }
+
+    @Test public void infernalFeatureRoundTripAndSurviveV20() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        String key="features.lycanitesInfernal";
+        assertFalse(fields.get(key).getAsBoolean());
+        fields.addProperty(key,"true");
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.ApplyPreview plan=service.preview(service.read(file),EnumSet.of(FEATURES));
+        assertEquals(1,plan.changeCount());
+        service.apply(plan);
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        service.undo(service.previewUndo());
+        assertFalse(options(service.exportCurrent()).getAsJsonObject("options").get(key).getAsBoolean());
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",20);
+        dropPierce(fields);
+        fields.remove(key);
+        fields.addProperty("features.perfHud","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        for (boolean undo:new boolean[]{false,true}) {
+            if(undo) service.undo(service.previewUndo());
+            JsonObject now=options(service.exportCurrent()).getAsJsonObject("options");
+            assertTrue(now.get(key).getAsBoolean());
+            assertEquals(!undo,now.get("features.perfHud").getAsBoolean());
+        }
+    }
+
+    @Test public void performanceSettingsRoundTripAndSurviveV19() throws Exception {
+        Path file=service.exportCurrent();
+        JsonObject backup=options(file), fields=backup.getAsJsonObject("options");
+        for (String id:PERFORMANCE) {
+            assertFalse(fields.get("features."+id).getAsBoolean());
+            fields.addProperty("features."+id,"true");
+        }
+        Files.write(file,PresetJson.encode(backup));
+        PersonalBackupService.ApplyPreview plan=service.preview(service.read(file),EnumSet.of(FEATURES));
+        assertEquals(7,plan.changeCount());
+        service.apply(plan);
+        assertEquals(fields,options(service.exportCurrent()).get("options"));
+        service.undo(service.previewUndo());
+        for (String id:PERFORMANCE)
+            assertFalse(options(service.exportCurrent()).getAsJsonObject("options").get("features."+id).getAsBoolean());
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        backup.addProperty("version",19);
+        dropPerformance(fields);
+        fields.addProperty("features.rageFix","true");
+        Files.write(file,PresetJson.encode(backup));
+        service.apply(service.preview(service.read(file),EnumSet.of(FEATURES)));
+        for (boolean undo:new boolean[]{false,true}) {
+            if(undo) service.undo(service.previewUndo());
+            JsonObject now=options(service.exportCurrent()).getAsJsonObject("options");
+            for(String id:PERFORMANCE) assertTrue(now.get("features."+id).getAsBoolean());
+            assertEquals(!undo,now.get("features.rageFix").getAsBoolean());
+        }
     }
 }

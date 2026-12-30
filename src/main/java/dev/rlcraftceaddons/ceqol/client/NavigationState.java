@@ -13,7 +13,8 @@ public final class NavigationState {
     private static final EnumSet<Entry> NEW = EnumSet.of(Entry.BAUBLE_REFILL, Entry.BAUBLE_REROLL,
             Entry.SCROLL_TOOLTIPS, Entry.WARN_WITHER, Entry.WARN_GORGON, Entry.WARN_ELDER,
             Entry.RAIDS_CLEANUP, Entry.CARPET_CLEANUP, Entry.NETHER_CLEANUP, Entry.MINING_RESYNC,
-            Entry.LYCANITES_CHAMPIONS, Entry.RAGE_FIX, Entry.SENSES_FIX, Entry.LYCANITES_INCONTROL, Entry.STALE_PACKETS, Entry.RS_GEAR, Entry.RS_HOTBAR, Entry.RS_CONFIRM);
+            Entry.LYCANITES_CHAMPIONS, Entry.LYCANITES_INFERNAL, Entry.LYCANITES_PIERCE, Entry.RAGE_FIX, Entry.SENSES_FIX, Entry.LYCANITES_INCONTROL, Entry.STALE_PACKETS, Entry.RS_GEAR, Entry.RS_HOTBAR, Entry.RS_CONFIRM,
+            Entry.PERF_HUD, Entry.PERF_LOG, Entry.TILE_SCAN, Entry.PARTICLE_CAP, Entry.FAR_EFFECTS, Entry.FAR_CREATURES, Entry.FILTER_CHECK);
     private static NavigationState instance;
     static NavigationState get() {
         if (instance==null) instance=new NavigationState(new File(Loader.instance().getConfigDir(),"ceqol-navigation.cfg"));

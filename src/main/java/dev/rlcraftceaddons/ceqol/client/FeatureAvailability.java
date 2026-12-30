@@ -73,11 +73,15 @@ final class FeatureAvailability {
             case SETTINGS_PINYIN: return loaded.test("jecharacters") ? "" : "JE Characters";
             case XAERO_BIOMES: return loaded.test("xaerominimap") || loaded.test("xaeroworldmap") ? "" : "Xaero";
             case SCRIPTED_DROPS: return loaded.test("crafttweaker") ? "" : "CraftTweaker";
+            case LYCANITES_PIERCE: case FAR_CREATURES: return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
             case LYCANITES_INCONTROL:
                 if (!loaded.test("incontrol")) return "In Control!";
                 return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
             case SENSES_FIX:
             case RAGE_FIX: return loaded.test("srparasites") ? "" : "Scape and Run: Parasites";
+            case LYCANITES_INFERNAL:
+                if (!loaded.test("infernalmobs")) return "Infernal Mobs";
+                return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
             case LYCANITES_CHAMPIONS:
                 if (!loaded.test("champions")) return "Champions";
                 return loaded.test("lycanitesmobs") ? "" : "Lycanites Mobs";
@@ -94,7 +98,7 @@ final class FeatureAvailability {
                          boolean multiplayer, boolean chinese, boolean dropsHidden) {
         if (missing) return State.MISSING;
         if ((feature == Feature.SENSES_FIX || feature == Feature.LYCANITES_INCONTROL
-                || feature == Feature.RAGE_FIX || feature == Feature.LYCANITES_CHAMPIONS || feature == Feature.RS_QUALITY_TRANSFER || feature == Feature.RS_GEAR || feature == Feature.RS_HOTBAR) && multiplayer) return State.SERVER_CONTROLLED;
+                || feature == Feature.RAGE_FIX || feature == Feature.LYCANITES_PIERCE || feature == Feature.LYCANITES_INFERNAL || feature == Feature.LYCANITES_CHAMPIONS || feature == Feature.RS_QUALITY_TRANSFER || feature == Feature.RS_GEAR || feature == Feature.RS_HOTBAR) && multiplayer) return State.SERVER_CONTROLLED;
         if (multiplayer && (feature == Feature.RS_CONFIRM || feature == Feature.MINING_RESYNC || feature == Feature.NETHER_CLEANUP || feature == Feature.RAIDS_CLEANUP || feature == Feature.CARPET_CLEANUP
                 || feature == Feature.QUALITY_PREVIEW || feature == Feature.QUALITY_TARGET_NOTICE
                 || feature == Feature.QUALITY_TARGET_PROTECTION)) return State.SINGLEPLAYER;

@@ -31,14 +31,18 @@ public final class ClientTools {
         DropShortcut.register();
         DropCatalogCache.INSTANCE.register();
         MinecraftForge.EVENT_BUS.register(DropCatalogCache.INSTANCE);
-        MinecraftForge.EVENT_BUS.register(new ContainerHighlights());
+        ContainerHighlights containers = new ContainerHighlights();
+        SpawnerAlerts spawners = new SpawnerAlerts();
+        MinecraftForge.EVENT_BUS.register(containers);
+        MinecraftForge.EVENT_BUS.register(new TileScans(containers,spawners));
+        PerformanceMonitor.register();
         MinecraftForge.EVENT_BUS.register(new MobHighlights());
         MinecraftForge.EVENT_BUS.register(new QuickActions());
         dev.rlcraftceaddons.ceqol.compat.client.OfferLedger.observeWhen(
                 ()->ToolSettings.live.actions.contains(ToolSettings.Action.PREVIEW));
         MinecraftForge.EVENT_BUS.register(new EnchantOffers());
         MinecraftForge.EVENT_BUS.register(new ExtraTooltips());
-        MinecraftForge.EVENT_BUS.register(new SpawnerAlerts());
+        MinecraftForge.EVENT_BUS.register(spawners);
         MinecraftForge.EVENT_BUS.register(new LongTooltips());
         MinecraftForge.EVENT_BUS.register(new BaubleReroll());
     }

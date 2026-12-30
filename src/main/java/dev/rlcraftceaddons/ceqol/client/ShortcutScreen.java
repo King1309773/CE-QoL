@@ -189,6 +189,7 @@ public final class ShortcutScreen extends GuiScreen {
                         case "ceqol.tools.PLAN": NavigationState.changed("PLAN_BOOKS");break;
                         case "ceqol.tools.POINT": NavigationState.changed("QUICK_POINT");break;
                         case "ceqol.tools.CAMERA": NavigationState.changed("CAMERA");break;
+                        case "key.ceqol.performance": NavigationState.changed("PERF_HUD");break;
                         case "key.ceqol.mob_drops": NavigationState.changed("MOB_DROP_SHORTCUT");break;
                         default:break;
                     }

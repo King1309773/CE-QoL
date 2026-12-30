@@ -82,22 +82,19 @@ public final class SpawnerAlerts {
         return Feature.WARN_WITHER.enabled() || Feature.WARN_GORGON.enabled() || Feature.WARN_ELDER.enabled();
     }
 
-    @SubscribeEvent public void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase!=TickEvent.Phase.END) return;
-        Minecraft mc=Minecraft.getMinecraft();
+    boolean due(Minecraft mc) {
         if (world!=mc.world || mc.player==null || !active()) {
             if (world!=null) {
                 pins.clear(); previous.clear(); visible.clear(); boxes.clear(); announced.clear(); ticks=0;
             }
             world=null;
         }
-        if (!active() || mc.world==null || mc.player==null) return;
+        if (!active() || mc.world==null || mc.player==null) return false;
         world=mc.world;
-        if (ticks++%20!=0) return;
-        scan(mc);
+        return ticks++%20==0;
     }
 
-    private void scan(Minecraft mc) {
+    void scan(Minecraft mc, Iterable<TileEntity> candidates) {
         int range=ToolSettings.highlightRange();
         // Keep the last scan for arrival checks, reusing the older buffer for new positions.
         Map<BlockPos,Kind> reuse=previous;
@@ -109,7 +106,7 @@ public final class SpawnerAlerts {
         for (Kind k:KINDS) if (k.toggle.enabled() && !k.blue.active()) draw.add(k);
         int[] counts=new int[KINDS.length];
         Map<Kind,BlockPos> nearest=new EnumMap<>(Kind.class);
-        for (TileEntity te:world.loadedTileEntityList) {
+        for (TileEntity te:candidates) {
             if (!(te instanceof TileEntityMobSpawner) || te.isInvalid()) continue;
             BlockPos pos=te.getPos();
             double distance=mc.player.getDistanceSqToCenter(pos);

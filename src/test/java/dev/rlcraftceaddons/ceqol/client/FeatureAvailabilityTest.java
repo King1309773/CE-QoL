@@ -6,6 +6,25 @@ import static dev.rlcraftceaddons.ceqol.client.FeatureAvailability.State.*;
 import static org.junit.Assert.*;
 
 public class FeatureAvailabilityTest {
+    @Test public void pierceIsOptInAndServerControlled() {
+        Feature f=Feature.LYCANITES_PIERCE;
+        assertFalse(f.defaultEnabled);
+        assertFalse(f.restart);
+        assertEquals("Lycanites Mobs",FeatureAvailability.missing(f,id->false));
+        assertEquals("",FeatureAvailability.missing(f,"lycanitesmobs"::equals));
+        assertEquals(SERVER_CONTROLLED,FeatureAvailability.resolve(f,false,false,false,true,true,false));
+    }
+
+    @Test public void infernalFixRequiresBothModsAndServer() {
+        Feature f=Feature.LYCANITES_INFERNAL;
+        assertFalse(f.defaultEnabled);
+        assertFalse(f.restart);
+        assertEquals("Infernal Mobs",FeatureAvailability.missing(f,"lycanitesmobs"::equals));
+        assertEquals("Lycanites Mobs",FeatureAvailability.missing(f,"infernalmobs"::equals));
+        assertEquals("",FeatureAvailability.missing(f,id->id.equals("lycanitesmobs") || id.equals("infernalmobs")));
+        assertEquals(SERVER_CONTROLLED,FeatureAvailability.resolve(f,false,false,false,true,true,false));
+    }
+
     @Test public void additionalFixesAreIndependent() {
         for (Feature f : new Feature[]{Feature.SENSES_FIX,Feature.LYCANITES_INCONTROL}) {
             assertFalse(f.defaultEnabled);

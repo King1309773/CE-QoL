@@ -13,6 +13,8 @@ public final class FeatureConfig {
     private static final String CATEGORY = "features";
     private static volatile FeatureConfig instance;
 
+    private volatile PierceSettings pierce=new PierceSettings();
+    public PierceSettings pierce() { return pierce; }
     private final File file;
     private EnumSet<Feature> saved = defaults();
 
@@ -28,7 +30,7 @@ public final class FeatureConfig {
         FeatureConfig disk = new FeatureConfig(target, false);
         if (disk.unreadable) throw new IOException("Unreadable feature settings");
         if (loaded != null && loaded.file.getCanonicalFile().equals(target.getCanonicalFile())) {
-            if (!disk.saved.equals(loaded.saved())) throw new IOException("Feature settings changed on disk");
+            if (!disk.saved.equals(loaded.saved()) || !disk.pierce.equals(loaded.pierce)) throw new IOException("Feature settings changed on disk");
             return loaded;
         }
         return disk;
@@ -43,6 +45,7 @@ public final class FeatureConfig {
         try {
             if (file.isFile()) {
                 Configuration config = ConfigFileStore.read(file);
+                pierce=PierceSettings.read(config);
                 for (Feature feature : Feature.values()) {
                     if (config.get(CATEGORY, feature.key, feature.defaultEnabled).getBoolean()) saved.add(feature);
                     else saved.remove(feature);
@@ -51,6 +54,7 @@ public final class FeatureConfig {
         } catch (IOException | RuntimeException failure) {
             unreadable = true;
             saved = defaults();
+            pierce=new PierceSettings();
             LogManager.getLogger("CE QoL").warn("Could not read {}, using defaults", file, failure);
         }
         if (publish) for (Feature feature : Feature.values()) feature.activate(saved.contains(feature));
@@ -74,8 +78,20 @@ public final class FeatureConfig {
     }
 
     public synchronized void save(EnumSet<Feature> edited) throws IOException {
+        save(edited,pierce);
+    }
+
+    public synchronized boolean saveIfUnchanged(EnumSet<Feature> before, EnumSet<Feature> edited,
+                                                 PierceSettings old, PierceSettings options) throws IOException {
+        if (!saved.equals(before) || !pierce.equals(old)) return false;
+        save(edited,options);
+        return true;
+    }
+
+    public synchronized void save(EnumSet<Feature> edited, PierceSettings options) throws IOException {
         EnumSet<Feature> next = edited.clone();
         ConfigFileStore.write(file, config -> {
+            options.write(config);
             for (Feature feature : Feature.values()) {
                 Property value = config.get(CATEGORY, feature.key, feature.defaultEnabled);
                 if (value.getBoolean() != next.contains(feature)) value.set(next.contains(feature));
@@ -85,8 +101,9 @@ public final class FeatureConfig {
                 if (!config.hasKey(CATEGORY, feature.key)
                         || config.get(CATEGORY, feature.key, true).getBoolean() != next.contains(feature)) return false;
             }
-            return true;
+            return options.equals(PierceSettings.read(config));
         });
+        pierce=options;
         saved = next;
         for (Feature feature : Feature.values()) {
             if (publish && !feature.restart) feature.activate(saved.contains(feature));

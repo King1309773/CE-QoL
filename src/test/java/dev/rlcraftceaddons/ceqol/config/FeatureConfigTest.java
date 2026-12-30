@@ -207,6 +207,9 @@ public class FeatureConfigTest {
         result.remove(Feature.RAGE_FIX);
         result.remove(Feature.SENSES_FIX);
         result.remove(Feature.LYCANITES_INCONTROL);
+        result.remove(Feature.LYCANITES_INFERNAL);
+        result.remove(Feature.LYCANITES_PIERCE);
+        result.removeAll(java.util.Arrays.asList(Feature.PERF_HUD, Feature.PERF_LOG, Feature.TILE_SCAN, Feature.PARTICLE_CAP, Feature.FAR_EFFECTS, Feature.FAR_CREATURES, Feature.FILTER_CHECK));
         return result;
     }
 }

@@ -3,6 +3,7 @@ package dev.rlcraftceaddons.ceqol.client;
 import com.google.gson.*;
 import dev.rlcraftceaddons.ceqol.client.tools.ToolSettings;
 import dev.rlcraftceaddons.ceqol.config.Feature;
+import dev.rlcraftceaddons.ceqol.config.PierceSettings;
 import dev.rlcraftceaddons.ceqol.config.FeatureConfig;
 import dev.rlcraftceaddons.ceqol.presets.PersonalBackupService;
 import dev.rlcraftceaddons.ceqol.presets.PersonalBackupService.Group;
@@ -37,7 +38,12 @@ public final class BackupOptions {
 
     public static BackupOptions capture(File dir) throws IOException {
         Map<String,String> values=new LinkedHashMap<>();
-        EnumSet<Feature> enabled=FeatureConfig.forBackup(dir).saved();
+        FeatureConfig flags=FeatureConfig.forBackup(dir);
+        EnumSet<Feature> enabled;
+        synchronized(flags) {
+            enabled=flags.saved();
+            flags.pierce().encode(values);
+        }
         for(Feature f:Feature.values()) values.put("features."+f.key,Boolean.toString(enabled.contains(f)));
         values.putAll(encodeTools(ToolSettings.forBackup(dir)));
         values.put(MENU,NavigationState.forBackup(dir).pinList());
@@ -78,6 +84,7 @@ public final class BackupOptions {
             if("true".equals(s)) enabled.add(f);
             else if(!"false".equals(s)) throw new IOException("Invalid feature "+f.key);
         }
+        PierceSettings.decode(fields);
         return enabled;
     }
 
@@ -94,7 +101,7 @@ public final class BackupOptions {
             throw new IOException("Empty container list");
         ToolSettings tools=ToolSettings.read(cfg);
         Map<String,String> canonical=encodeTools(tools);
-        if(fields.size()!=canonical.size()+Feature.values().length+1
+        if(fields.size()!=canonical.size()+Feature.values().length+PierceSettings.Option.values().length+1
                 || !fields.entrySet().containsAll(canonical.entrySet())) throw new IOException("Invalid tool values");
         return tools;
     }
@@ -112,14 +119,20 @@ public final class BackupOptions {
                 if(!value.isString() || value.getAsString().length()>65536) throw new IOException("Invalid option");
                 values.put(entry.getKey(),value.getAsString());
             }
-            if (version < 19) {
+            if (version < 22) {
                 Map<String,String> migrated = new LinkedHashMap<>(values);
                 Map<String,String> defaults = encodeTools(new ToolSettings());
                 List<Feature> addedFeatures = new ArrayList<>();
                 if (version < 7) Collections.addAll(addedFeatures, Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP);
                 if (version < 8) addedFeatures.add(Feature.NETHER_CLEANUP);
                 if (version < 15) addedFeatures.add(Feature.MINING_RESYNC);
-                Collections.addAll(addedFeatures, Feature.SENSES_FIX, Feature.LYCANITES_INCONTROL);
+                addedFeatures.add(Feature.LYCANITES_PIERCE);
+                for (PierceSettings.Option o:PierceSettings.Option.values())
+                    if (values.containsKey(o.field())) throw new IOException("Unexpected legacy option "+o.key);
+                new PierceSettings().encode(migrated);
+                if (version < 21) addedFeatures.add(Feature.LYCANITES_INFERNAL);
+                if (version < 20) Collections.addAll(addedFeatures, Feature.PERF_HUD, Feature.PERF_LOG, Feature.TILE_SCAN, Feature.PARTICLE_CAP, Feature.FAR_EFFECTS, Feature.FAR_CREATURES, Feature.FILTER_CHECK);
+                if (version < 19) Collections.addAll(addedFeatures, Feature.SENSES_FIX, Feature.LYCANITES_INCONTROL);
                 if (version < 18) addedFeatures.add(Feature.RAGE_FIX);
                 if (version < 17) addedFeatures.add(Feature.LYCANITES_CHAMPIONS);
                 if (version < 16) Collections.addAll(addedFeatures, Feature.STALE_PACKETS, Feature.RS_GEAR, Feature.RS_HOTBAR, Feature.RS_CONFIRM);
@@ -195,12 +208,13 @@ public final class BackupOptions {
                     next.restore(dir);toolsWritten=true;
                 }
                 if(groups.contains(Group.FEATURES)) {
-                    if(!flags.saveIfUnchanged(live.features(),merged.features()))throw new StaleBackupException();
+                    if(!flags.saveIfUnchanged(live.features(),merged.features(),
+                            PierceSettings.decode(live.fields),PierceSettings.decode(merged.fields)))throw new StaleBackupException();
                     featuresWritten=true;
                 }
                 if(groups.contains(Group.PINS)) NavigationState.forBackup(dir).restorePins(merged.pins());
             } catch(IOException|RuntimeException failure) {
-                if(featuresWritten) try { flags.save(live.features()); }
+                if(featuresWritten) try { flags.save(live.features(),PierceSettings.decode(live.fields)); }
                 catch(IOException|RuntimeException ex){ failure.addSuppressed(ex); }
                 if(toolsWritten) try { live.tools().restore(dir); }
                 catch(IOException|RuntimeException ex){ failure.addSuppressed(ex); }

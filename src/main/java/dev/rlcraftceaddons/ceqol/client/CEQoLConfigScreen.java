@@ -39,7 +39,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
             SHARED_SETTINGS = 16, TOOLS = 18, SHORTCUTS = 19, COMPATIBILITY = 21;
     private static final int FIRST_TAB = 10;
     private static final int CLEAR_SEARCH = 12, PREVIOUS_RESULT_PAGE = 13, NEXT_RESULT_PAGE = 14;
-    private static final int GUIDE = 17, RECENT=22, QUICK=40;
+    private static final int GUIDE = 17, RECENT=22, PERFORMANCE=23, QUICK=40;
     private List<SettingsSearch.Entry> quick=Collections.emptyList();
     private boolean quickRow;
     private static final int FIRST_RESULT = 100, RESULTS_PER_PAGE = 4;
@@ -178,7 +178,8 @@ public final class CEQoLConfigScreen extends GuiScreen {
         addButton(new MenuButton(CLEAR_SEARCH, panelX + panelWidth - PADDING - 20, panelY + 33,
                 20, 20, "\u00d7", tr("search.clear"), ItemStack.EMPTY, false)).enabled = !query.isEmpty();
         int gap = tiny ? 3 : GUTTER;
-        int available = contentWidth - 3 * gap;
+        int perfWidth=Math.min(76, contentWidth/5);
+        int available = contentWidth - 4 * gap - perfWidth;
         int doneWidth = available / 5;
         int keysWidth = (available - doneWidth) / 3;
         int backupWidth = available - doneWidth - 2 * keysWidth;
@@ -188,6 +189,8 @@ public final class CEQoLConfigScreen extends GuiScreen {
             backupWidth, 20, nav(tiny?"backupsShort":"BACKUPS"), nav("BACKUPS.tip"), ItemStack.EMPTY, false));
         addButton(new MenuButton(COMPATIBILITY, panelX + PADDING + keysWidth + backupWidth + 2 * gap,
             panelY + footerTop, keysWidth, 20, tiny?nav("compatShort"):tr("entry.21"),tr("detail.21"),ItemStack.EMPTY,false));
+        addButton(new MenuButton(PERFORMANCE,panelX+panelWidth-PADDING-doneWidth-gap-perfWidth,panelY+footerTop,
+            perfWidth,20,nav(perfWidth<61?"perfShort":"PERFORMANCE"),nav("PERFORMANCE.tip"),ItemStack.EMPTY,false));
         addButton(new MenuButton(DONE, panelX + panelWidth - PADDING - doneWidth, panelY + footerTop,
             doneWidth, 20, I18n.format("gui.done"), "", ItemStack.EMPTY, true));
         header=fit(fontRenderer, twoColumns ? tr("title") : "CE QoL", panelWidth - 2 * PADDING - guideWidth - toolsWidth - shortcutWidth - 12);
@@ -266,6 +269,7 @@ public final class CEQoLConfigScreen extends GuiScreen {
     @Override protected void actionPerformed(GuiButton button) {
         if (!button.enabled) return;
         switch (button.id) {
+            case PERFORMANCE: mc.displayGuiScreen(new CategoryScreen(this,Category.PERFORMANCE,null)); break;
             case RECENT: mc.displayGuiScreen(new CategoryScreen(this,Category.RECENT,null)); break;
             case CLEAR_SEARCH: setQuery(""); break;
             case PREVIOUS_RESULT_PAGE: turnResults(-1); break;

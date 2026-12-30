@@ -30,8 +30,11 @@ public final class QualityTransferPlugin implements IFMLLoadingPlugin {
                 "dev.rlcraftceaddons.ceqol.compat.memory.bootstrap.NetherStructureTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.ChampionTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.InControlTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.InfernalTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.PierceTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.champions.bootstrap.ParasiteEffectTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ClientExtrasTransformer",
+                "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.PackRenderTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.SessionTransformer",
                 "dev.rlcraftceaddons.ceqol.compat.client.bootstrap.ItemLockTransformer"};
     }

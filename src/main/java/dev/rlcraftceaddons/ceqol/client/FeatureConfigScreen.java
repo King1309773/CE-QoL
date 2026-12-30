@@ -33,7 +33,8 @@ final class FeatureConfigScreen extends GuiScreen {
             Feature.BAUBLE_REFILL, Feature.BAUBLE_REROLL, Feature.SCROLL_TOOLTIPS,
             Feature.WARN_WITHER, Feature.WARN_GORGON, Feature.WARN_ELDER,
             Feature.RAIDS_CLEANUP, Feature.CARPET_CLEANUP, Feature.NETHER_CLEANUP, Feature.MINING_RESYNC,
-            Feature.LYCANITES_CHAMPIONS, Feature.RAGE_FIX, Feature.SENSES_FIX, Feature.LYCANITES_INCONTROL, Feature.STALE_PACKETS, Feature.RS_GEAR, Feature.RS_HOTBAR, Feature.RS_CONFIRM);
+            Feature.LYCANITES_CHAMPIONS, Feature.LYCANITES_INFERNAL, Feature.LYCANITES_PIERCE, Feature.RAGE_FIX, Feature.SENSES_FIX, Feature.LYCANITES_INCONTROL, Feature.STALE_PACKETS, Feature.RS_GEAR, Feature.RS_HOTBAR, Feature.RS_CONFIRM,
+            Feature.PERF_HUD, Feature.PERF_LOG, Feature.TILE_SCAN, Feature.PARTICLE_CAP, Feature.FAR_EFFECTS, Feature.FAR_CREATURES, Feature.FILTER_CHECK);
     private static final int CANCEL = SwitchFooter.BACK, PREVIOUS = 2, NEXT = 3, FIRST_FEATURE = 10;
     private final GuiScreen parent;
     private final Feature searchTarget;
